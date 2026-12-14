@@ -7,8 +7,8 @@ import io, json, math, pathlib, sys, urllib.request
 import numpy as np
 from PIL import Image, ImageFilter
 
-BBOX = (-46.6355, -23.5505, -46.6315, -23.5465)  # ~400 m em volta do Pátio do Colégio
-SIZE = 1600
+BBOX = (-46.6390, -23.5515, -46.6300, -23.5425)  # Triângulo Histórico, ~920 x 1000 m
+SIZE = 3600  # mantém ~0,26 m por pixel
 R = 6378137.0
 
 # Quadra do Pátio traçada à mão sobre um recorte de 1400x1442 px do SARA (rótulos do mapa escondem parte dos contornos).
@@ -134,7 +134,7 @@ def main():
     url = ("https://raster.geosampa.prefeitura.sp.gov.br/geoserver/geoportal/wms?service=WMS&version=1.1.1"
            "&request=GetMap&layers=SaraBrasil_1930&styles=&srs=EPSG:3857&format=image/png"
            f"&bbox={x1},{y1},{x2},{y2}&width={w}&height={h}")
-    with urllib.request.urlopen(url, timeout=90) as resp:
+    with urllib.request.urlopen(url, timeout=300) as resp:
         img = Image.open(io.BytesIO(resp.read())).convert("RGB")
     img = img.filter(ImageFilter.MedianFilter(5))
     a = np.asarray(img).astype(int)

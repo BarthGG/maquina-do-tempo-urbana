@@ -31,7 +31,7 @@ def inside(pt, poly):
             hit = not hit
     return hit
 
-WALL, ROOF = "#efe6d2", "#8a4a32"
+WALL, ROOF = "#fbf6ea", "#9a4a2c"
 feats = []
 def add(name, box, base, height, color):
     feats.append({"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [rect(*box)]},
