@@ -1,4 +1,4 @@
-"""Baixa do Pauliceia 2.0 (CC BY-SA 4.0) as ruas de 1930 e as igrejas do mapa de 1881.
+"""Baixa do Pauliceia 2.0 (CC BY-SA 4.0) as ruas de 1930 e as igrejas e os rios do mapa de 1881.
 
 Os arquivos ficam separados dos dados do OSM (ODbL) e do GeoSampa: licenças diferentes.
 Uso: python tools/fetch_pauliceia.py
@@ -85,4 +85,10 @@ for layer in sorted({c[2] for c in CHURCHES.values()}):
                        f"{founded} (camada igrejas_no_xix)"))
 assert len(churches) == len(CHURCHES), [c["properties"]["name"] for c in churches]
 save("pauliceia-igrejas-1881.geojson", churches)
+
+save("pauliceia-agua-1881.geojson", [
+    feature(f["geometry"], name="Curso d'água", footprint_seal="Especulativo",
+            source=SOURCE + "hidrografia_1881 (mapa de 1881, usado como aproximação para 1500)")
+    for f in fetch("hidrografia_1881")
+])
 

@@ -40,11 +40,12 @@ dl { margin:8px 0; }
 #card dd { margin:2px 0 0; }
 #card-close { position:absolute; top:6px; right:6px; width:36px; height:36px; border:0; background:none; font-size:22px; border-radius:50%; }
 
-#timeline { bottom:56px; left:50%; translate:-50% 0; display:flex; gap:4px; padding:6px; width:min(380px, calc(100% - 24px)); }
+#timeline { bottom:56px; left:50%; translate:-50% 0; display:flex; gap:4px; padding:6px; width:min(560px, calc(100% - 16px)); }
 #timeline button { position:relative; flex:1; border:0; border-radius:11px; background:none; padding:7px 4px; display:flex; flex-direction:column; align-items:center; }
-#timeline b { font:600 19px/1.1 var(--serif); font-variant-numeric:tabular-nums; }
+#timeline b { white-space:nowrap; font:600 17px/1.1 var(--serif); font-variant-numeric:tabular-nums; }
 #timeline span { font-size:11px; opacity:.75; }
-#timeline #view { flex:0 0 58px; border-left:1px solid var(--line); border-radius:0 11px 11px 0; }
+h1.long { font-size:28px; line-height:1.1; }
+#timeline #view { flex:0 0 50px; border-left:1px solid var(--line); border-radius:0 11px 11px 0; }
 #timeline button[aria-pressed="true"] { background:var(--accent); color:#fff; }
 @media (hover:hover) and (pointer:fine) {
   #timeline button[aria-pressed="false"]:hover { background:#efe3c8; }
@@ -54,6 +55,12 @@ dl { margin:8px 0; }
 @media (max-width:700px) {
   #panel { top:8px; left:8px; right:8px; width:auto; max-height:46%; padding:12px 14px; }
   h1 { font-size:32px; }
+  h1.long { font-size:22px; }
+  #timeline { gap:1px; padding:4px; }
+  #timeline button { padding:7px 1px; min-width:0; }
+  #timeline b { font-size:13px; }
+  #timeline span { font-size:10px; }
+  #timeline #view { flex-basis:36px; }
   figure img { height:128px; object-fit:contain; background:#fff; }
   figcaption { font-size:11px; }
   .maplibregl-ctrl-top-right { display:none; }

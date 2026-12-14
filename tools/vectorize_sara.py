@@ -5,7 +5,7 @@ Revisar no QGIS (ou redesenhar à mão) antes de tratar um contorno como fato.
 """
 import io, json, math, pathlib, sys, urllib.request
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 BBOX = (-46.6390, -23.5515, -46.6300, -23.5425)  # Triângulo Histórico, ~920 x 1000 m
 SIZE = 3600  # mantém ~0,26 m por pixel
@@ -91,10 +91,56 @@ def simplify(pts, eps):
         return [pts[0], pts[-1]]
     return simplify(pts[:i + 1], eps)[:-1] + simplify(pts[i:], eps)
 
-def ring_of(comp, eps=3.0):
+def ring_of(comp, eps=6.0):
     r = outline(comp)
     far = max(range(len(r)), key=lambda k: math.dist(r[0], r[k]))
     return simplify(r[:far + 1], eps)[:-1] + simplify(r[far:] + r[:1], eps)  # fechado
+
+STREET_M = 6  # largura recortada ao longo de cada eixo de rua (Pauliceia, CC BY-SA 4.0)
+
+def snap(a, b, brown, reach, half):
+    """Desloca o trecho a-b (pixels) para onde há menos quadra edificada; None se não houver rua ali."""
+    length = math.dist(a, b)
+    if length < 1:
+        return None
+    nx, ny = (a[1] - b[1]) / length, (b[0] - a[0]) / length  # normal ao trecho
+    t = np.linspace(0, 1, max(2, int(length / 4)))[:, None]
+    off = np.arange(-half, half + 1, 3)[None, :]  # faixa amostrada em volta do eixo
+    xs = a[0] + (b[0] - a[0]) * t + nx * off
+    ys = a[1] + (b[1] - a[1]) * t + ny * off
+    h, w = brown.shape
+    def built(shift):
+        x = np.clip(np.rint(xs + nx * shift).astype(int), 0, w - 1)
+        y = np.clip(np.rint(ys + ny * shift).astype(int), 0, h - 1)
+        return brown[y, x].mean()
+    # empate: fica com o menor deslocamento
+    best = min(range(-reach, reach + 1, 2), key=lambda d: (built(d), abs(d)))
+    if built(best) > 0.55:  # nomes de rua escurecem a via
+        return None
+    return [(a[0] + nx * best, a[1] + ny * best), (b[0] + nx * best, b[1] + ny * best)]
+
+def cut_streets(mask_img, brown, bbox, mpp):
+    """Apaga da máscara as ruas de 1930: bordas retas e nada de bloco no meio da via."""
+    x1, y1 = to_merc(*bbox[:2])
+    x2, y2 = to_merc(*bbox[2:])
+    w, h = mask_img.size
+    path = pathlib.Path(__file__).resolve().parent.parent / "data/pauliceia-ruas-1930.geojson"
+    draw = ImageDraw.Draw(mask_img)
+    reach, half = round(7 / mpp), round(STREET_M / 2 / mpp)
+    cut = skipped = 0
+    for f in json.loads(path.read_text(encoding="utf-8"))["features"]:
+        g = f["geometry"]
+        for line in g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]:
+            pts = [((x - x1) / (x2 - x1) * w, (y2 - y) / (y2 - y1) * h) for x, y in (to_merc(*c[:2]) for c in line)]
+            for a, b in zip(pts, pts[1:]):
+                moved = snap(a, b, brown, reach, half)
+                if moved is None:
+                    skipped += 1
+                    continue
+                cut += 1
+                draw.line(moved, fill=0, width=round(STREET_M / mpp))
+    print(cut, "trechos de rua recortados;", skipped, "sem rua visível no SARA")
+    return mask_img
 
 def px_to_lonlat(px, py, bbox, size):
     x1, y1 = to_merc(*bbox[:2])
@@ -115,11 +161,16 @@ def feature(i, coords, name="", hand=False):
                 "id": f"sara-{i}", "name": name, "height": 9, "hand": hand,
                 "footprint_seal": "Inferido",  # lido do mapa por máquina ou por mim, sem revisão humana
                 "height_seal": "Típico",       # altura padrão, sem dado do lugar
-                "source": "Mapa SARA Brasil 1930 (GeoSampa), " +
+                "source": "Mapa SARA Brasil 1930 (GeoSampa), ruas do Pauliceia 2.0 (CC BY-SA 4.0), " +
                           ("contorno traçado à mão pelo Claude" if hand else "vetorização automática por cor"),
             }}
 
 def self_check():
+    quadra = np.ones((100, 100), bool)
+    quadra[:, 40:60] = False  # rua vertical em x 40..59
+    moved = snap((60, 10), (60, 90), quadra, 20, 6)
+    assert moved and abs(moved[0][0] - 50) <= 4, moved
+    assert snap((10, 10), (10, 90), np.ones((100, 100), bool), 20, 6) is None
     m = np.zeros((20, 20), bool)
     m[5:15, 5:15] = True
     m[9:11, 9:11] = False  # buraco deve ser ignorado
@@ -142,9 +193,10 @@ def main():
     brown = (r > 90) & (r < 205) & (r - b > 35) & (r - g > 15)  # quadra edificada; rua e praça são claras
     m = Image.fromarray((brown * 255).astype(np.uint8))
     m = m.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))  # remove ruído e pontes < ~2 m
+    mpp = (x2 - x1) / w * math.cos(math.radians(BBOX[1]))  # metros reais por pixel
+    m = cut_streets(m, g <= 135, BBOX, mpp)  # rua é clara (verde alto); quadra é escura
     mask = np.asarray(m) > 127
 
-    mpp = (x2 - x1) / w * math.cos(math.radians(BBOX[1]))  # metros reais por pixel
     feats = []
     for comp in components(mask, int(40 / mpp ** 2)):  # ignora manchas < 40 m²
         ring = ring_of(comp)

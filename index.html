@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Máquina do Tempo Urbana — Triângulo Histórico</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div id="map" aria-label="Mapa do Triângulo Histórico de São Paulo"></div>
@@ -25,7 +25,7 @@
   <details>
     <summary>Selos e fontes</summary>
     <dl class="legend" id="legend"></dl>
-    <p>Fontes: OpenStreetMap (ODbL), mapa SARA Brasil via GeoSampa, <a href="https://pauliceia.unifesp.br" target="_blank" rel="noopener">Projeto Pauliceia 2.0</a> (CC BY-SA 4.0), foto de Militão Augusto de Azevedo (domínio público). Nada foi revisado por especialista.</p>
+    <p>Fontes: OpenStreetMap (ODbL), mapa SARA Brasil 1930 via GeoSampa (CC BY-SA 4.0), <a href="https://pauliceia.unifesp.br" target="_blank" rel="noopener">Projeto Pauliceia 2.0</a> (CC BY-SA 4.0), foto de Militão Augusto de Azevedo (domínio público). Nada foi revisado por especialista.</p>
   </details>
 </header>
 
@@ -36,6 +36,9 @@
 </aside>
 
 <nav id="timeline" class="glass" aria-label="Linha do tempo">
+  <button type="button" data-year="-30000000" aria-pressed="false" aria-label="30 milhões de anos atrás"><b>30 Ma</b><span>Bacia</span></button>
+  <button type="button" data-year="-18000" aria-pressed="false" aria-label="20 mil anos atrás"><b>20 mil</b><span>Gelo</span></button>
+  <button type="button" data-year="1500" aria-pressed="false"><b>1500</b><span>Aldeia</span></button>
   <button type="button" data-year="1862" aria-pressed="false"><b>1862</b><span>Império</span></button>
   <button type="button" data-year="1930" aria-pressed="false"><b>1930</b><span>Café</span></button>
   <button type="button" data-year="2026" aria-pressed="true"><b>Hoje</b><span>2026</span></button>
@@ -43,6 +46,6 @@
 </nav>
 
 <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
