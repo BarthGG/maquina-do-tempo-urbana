@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Máquina do Tempo Urbana — protótipo Fase 1</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<style>
+  :root { --fg:#1d1a16; --bg:#f4ecdc; --card:#fffaf0; --line:#d8cbb0; --acc:#8a4b1f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; color:var(--fg); }
+  #map { position:absolute; inset:0; background:var(--bg); transition:background .4s; }
+  #panel { position:absolute; top:12px; left:12px; width:340px; max-height:calc(100% - 24px); overflow:auto;
+           background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  h1 { font-size:16px; margin:0 0 2px; }
+  .sub { color:#6b6253; font-size:12px; margin:0 0 12px; }
+  .years { display:flex; gap:6px; margin-bottom:10px; }
+  .years button { flex:1; padding:8px 4px; border:1px solid var(--line); background:#fff; border-radius:8px;
+                  font:inherit; cursor:pointer; }
+  .years button[aria-pressed="true"] { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .years button:focus-visible { outline:3px solid #1e6fd9; outline-offset:2px; }
+  .era { font-weight:600; }
+  .gap { background:#fdf0d5; border-left:4px solid #c98a1b; padding:8px 10px; margin:10px 0; border-radius:4px; font-size:13px; }
+  figure { margin:10px 0 0; }
+  figure img { width:100%; border-radius:6px; display:block; }
+  figcaption { font-size:12px; color:#6b6253; margin-top:4px; }
+  .seal { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; font-weight:600; color:#fff; }
+  .Documentado { background:#2e7d32; } .Inferido { background:#1565c0; }
+  .Típico { background:#8d6e00; } .Especulativo { background:#8e24aa; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px; margin-top:12px; }
+  .maplibregl-popup-content { font:13px/1.4 system-ui, sans-serif; }
+  a { color:var(--acc); }
+  /* celular: painel vira folha inferior; atribuição do mapa sobe para não ficar coberta (exigência ODbL) */
+  @media (max-width:700px) {
+    #panel { top:auto; left:0; right:0; bottom:0; width:auto; height:45%; max-height:none; border-radius:14px 14px 0 0;
+             padding-bottom:calc(14px + env(safe-area-inset-bottom)); }
+    .years button { min-height:44px; }
+    figure img { max-height:24vh; object-fit:contain; }
+    .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom:45%; }
+  }
+</style>
+</head>
+<body>
+<div id="map" aria-label="Mapa 3D do Pátio do Colégio"></div>
+<section id="panel">
+  <h1>Máquina do Tempo Urbana</h1>
+  <p class="sub">Protótipo Fase 1 · Pátio do Colégio, São Paulo</p>
+  <div class="years" role="group" aria-label="Ano">
+    <button data-year="1862" aria-pressed="false">1862</button>
+    <button data-year="1930" aria-pressed="false">1930</button>
+    <button data-year="2026" aria-pressed="true">Hoje</button>
+  </div>
+  <div class="era" id="era"></div>
+  <div id="status" aria-live="polite"></div>
+  <figure id="photo" hidden></figure>
+  <div class="legend" aria-label="Selos de confiança">
+    <span class="seal Documentado">Documentado</span><span class="seal Inferido">Inferido</span>
+    <span class="seal Típico">Típico</span><span class="seal Especulativo">Especulativo</span>
+  </div>
+  <p class="sub" style="margin-top:10px">Clique num prédio para ver fonte e confiança.</p>
+</section>
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
