@@ -208,6 +208,11 @@ const CORNICE = paint(64, 32, (g) => {
 
 const tiles = (base) => paint(128, 128, (g) => {
   plaster(g, 128, 128, base);
+  for (let i = 0; i < 26; i++) { // telhas trocadas e manchas de limo: nenhum telhado é de uma cor só
+    const n = hash(`${base}:${i}`);
+    g.fillStyle = ["rgba(40,25,10,.2)", "rgba(255,225,190,.18)", "rgba(70,80,45,.18)"][n % 3];
+    g.fillRect(n % 116, (n >>> 8) % 116, 8 + ((n >>> 16) % 22), 6 + ((n >>> 24) % 14));
+  }
   for (let y = 0; y < 128; y += 16) {
     g.fillStyle = "rgba(60,20,10,.28)";
     g.fillRect(0, y, 128, 3);
@@ -216,14 +221,14 @@ const tiles = (base) => paint(128, 128, (g) => {
 });
 
 // miolo das quadras visto de cima: telhados de lotes diferentes, cada um com sua cumeeira
-const ROOFTOPS = paint(512, 512, (g) => {
+const rooftops = (variant) => paint(512, 512, (g) => {
   const colors = ["#a9603f", "#b5714c", "#96503a", "#c08a62", "#8f8a80", "#b9ad97", "#7d5a48"];
   for (let y = 0, row = 0; y < 512; row++) {
-    const h = row === 7 || y > 420 ? 512 - y : 56 + (hash("r" + row) % 40);
+    const h = row === 7 || y > 420 ? 512 - y : 56 + (hash(`r${variant}:${row}`) % 40);
     for (let x = 0, col = 0; x < 512; col++) {
-      let w = 48 + (hash(`c${row}:${col}`) % 80);
+      let w = 48 + (hash(`c${variant}:${row}:${col}`) % 80);
       if (512 - x - w < 48) w = 512 - x;
-      const n = hash(`t${row}:${col}`);
+      const n = hash(`t${variant}:${row}:${col}`);
       g.fillStyle = colors[n % colors.length];
       g.fillRect(x, y, w, h);
       g.fillStyle = "rgba(40,15,5,.22)"; // água do telhado na sombra
@@ -239,14 +244,15 @@ const ROOFTOPS = paint(512, 512, (g) => {
     y += h;
   }
 });
+const ROOFTOPS = [0, 1, 2].map(rooftops);
 
 function materials() {
   const lambert = (map) => new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
   return {
     upper: UPPER.map((s) => lambert(upperTexture(s))),
     shop: SHOPS.map((s) => lambert(shopTexture(s))),
-    rooftops: lambert(ROOFTOPS),
-    roof: ["#a65a3c", "#94503a", "#b8714b", "#7f4a38"].map((c) => lambert(tiles(c))),
+    rooftops: ROOFTOPS.map(lambert),
+    roof: ["#a65a3c", "#94503a", "#b8714b", "#7f4a38", "#c48a5e", "#8a5f4a", "#a8745a", "#6f4436"].map((c) => lambert(tiles(c))),
     plain: lambert(PLAIN),
     cornice: lambert(CORNICE),
     stone: lambert(STONE),
@@ -283,7 +289,9 @@ function materials() {
     tramRoof: new THREE.MeshLambertMaterial({ color: "#d8d0bd" }),
     copper: new THREE.MeshLambertMaterial({ color: "#6fa08c" }),
     trunk: new THREE.MeshLambertMaterial({ color: "#6b5236" }),
-    leaves: ["#4f6b33", "#617d3c", "#3f5a2e"].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true })),
+    leaves: ["#4f6b33", "#617d3c", "#3f5a2e"].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true, side: THREE.DoubleSide })),
+    path: new THREE.MeshLambertMaterial({ color: "#d3c6a6", side: THREE.DoubleSide }),
+    bed: new THREE.MeshLambertMaterial({ color: "#7d9256", side: THREE.DoubleSide }),
     tower: lambert(stoneWindow("#e4d6b8", true)),
     lead: lambert(tiles("#6f7778")),
     tiles: lambert(tiles("#a65a3c")),
@@ -409,23 +417,56 @@ function life(batch, m, streets, rails) {
       walked += length;
     }
   };
+  // peça de um veículo: "along" para a frente, "across" para o lado
+  const part = (material, p, angle, along, across, size, z) =>
+    solid(material, move(move(p, [Math.cos(angle), Math.sin(angle)], along), [-Math.sin(angle), Math.cos(angle)], across), angle, size, z);
+  const wheel = (p, angle, along, across, radius) => {
+    const [x, y] = move(move(p, [Math.cos(angle), Math.sin(angle)], along), [-Math.sin(angle), Math.cos(angle)], across);
+    batch.add(m.black, new THREE.CylinderGeometry(radius, radius, 0.14, 10).rotateX(Math.PI / 2).rotateY(angle), x, y, radius);
+  };
   for (const line of rails)
     walk(line, 90, (p, angle) => {
-      solid(m.tramBody, p, angle, [9, 1.5, 2.2], 0.7);
-      solid(m.tramGlass, p, angle, [8.6, 0.9, 2.24], 2.2);
-      solid(m.tramRoof, p, angle, [9.4, 0.35, 2.3], 3.1);
-      solid(m.black, p, angle, [6.5, 0.6, 1.6], 0.1);
+      const put = (material, along, across, size, z) => part(material, p, angle, along, across, size, z);
+      put(m.black, 0, 0, [8.6, 0.25, 1.9], 0.55);                              // estrado
+      for (const truck of [2.4, -2.4]) {
+        put(m.black, truck, 0, [2, 0.3, 1.5], 0.35);                           // truque
+        for (const along of [-0.7, 0.7]) for (const across of [0.82, -0.82]) wheel(p, angle, truck + along, across, 0.4);
+      }
+      put(m.tramBody, 0, 0, [7, 0.95, 2.2], 0.8);                              // saia do salão
+      put(m.tramGlass, 0, 0, [6.9, 0.95, 2.1], 1.75);                          // janelas
+      for (let along = -3.45; along <= 3.46; along += 0.99) put(m.tramBody, along, 0, [0.14, 0.95, 2.22], 1.75); // montantes
+      put(m.tramBody, 0, 0, [7.05, 0.2, 2.22], 2.7);
+      for (const end of [1, -1]) {                                             // plataformas abertas
+        put(m.tramBody, end * 4.15, 0, [1.3, 0.9, 2], 0.8);
+        for (const across of [0.92, -0.92]) put(m.black, end * 4.7, across, [0.09, 1.2, 0.09], 1.7);
+        put(m.tramGlass, end * 4.85, 0, [0.08, 0.25, 0.25], 1.3);              // farol
+      }
+      put(m.tramRoof, 0, 0, [9.8, 0.22, 2.35], 2.9);
+      put(m.tramRoof, 0, 0, [6, 0.35, 1.3], 3.12);                             // lanternim
+      const [px, py] = move(p, [Math.cos(angle), Math.sin(angle)], -1.35); // alavanca inclinada até o fio
+      batch.add(m.black, new THREE.BoxGeometry(3.7, 0.08, 0.08).rotateZ(-0.54).rotateY(angle), px, py, 4.3);
+      put(m.black, -3, 0, [0.3, 0.12, 0.3], 5.3);
     });
   for (const line of streets) {
     walk(line, 55, (p, angle, side, seed) => {
       if (seed % 3 === 0) return;
       const at = move(p, side, seed % 2 ? 2.4 : -2.4);
-      solid(m.black, at, angle, [3.6, 0.8, 1.6], 0.35);                        // carroceria
-      const cab = move(at, [Math.cos(angle), Math.sin(angle)], -0.4);
-      solid(m.tramGlass, cab, angle, [1.7, 0.5, 1.5], 1.15);             // janelas
-      solid(m.black, cab, angle, [1.9, 0.15, 1.6], 1.65);                // capota
-      for (const [along, across] of [[1.3, 0.8], [1.3, -0.8], [-1.3, 0.8], [-1.3, -0.8]])
-        solid(m.black, move(move(at, [Math.cos(angle), Math.sin(angle)], along), side, across), angle, [0.7, 0.7, 0.18], 0); // rodas
+      const put = (material, along, across, size, z) => part(material, at, angle, along, across, size, z);
+      const body = m.clothes[[0, 1, 3, 6][(seed >>> 4) % 4]];
+      put(m.black, 0, 0, [3.5, 0.18, 1.3], 0.45);                              // chassi e estribos
+      put(body, 1.15, 0, [1.1, 0.55, 0.9], 0.63);                              // capô
+      put(m.tramRoof, 1.72, 0, [0.08, 0.5, 0.7], 0.66);                        // radiador
+      put(body, -0.55, 0, [2, 0.55, 1.45], 0.63);                              // cabine
+      put(m.tramGlass, -0.55, 0, [1.8, 0.5, 1.4], 1.18);                       // vidros
+      for (const along of [-1.45, -0.55, 0.35]) put(m.black, along, 0, [0.09, 0.5, 1.45], 1.18); // colunas
+      put(m.black, -0.55, 0, [2.1, 0.12, 1.55], 1.68);                         // capota
+      for (const across of [0.72, -0.72]) {
+        put(m.tramRoof, 1.75, across * 0.7, [0.14, 0.18, 0.18], 1);            // faróis
+        for (const along of [1.2, -1.15]) {
+          wheel(at, angle, along, across, 0.38);
+          put(m.black, along, across, [0.9, 0.1, 0.3], 0.78);                  // para-lama
+        }
+      }
     });
     // gente em grupos de 1 a 4 nas calçadas, com alturas, roupas e direções diferentes
     for (const sign of [1, -1])
@@ -483,24 +524,48 @@ function lot(batch, m, { a, b, inward, depth, bays, floors, seed }) {
     batch.quad(m.awning[(seed >>> 6) % m.awning.length], at(a, 3.45), at(b, 3.45), at(q, 2.7), at(p, 2.7), bays, 1);
   }
 
-  const kind = (seed >>> 16) % 6;
-  if (kind === 5) { // laje com platibanda e um volume de caixa-d'água ou claraboia
+  // forma do telhado sorteada por lote: duas águas, quatro águas, empena para a rua, mansarda ou laje
+  const kind = (seed >>> 16) % 10;
+  if (kind === 9 || (floors > 4 && kind === 8)) { // laje com platibanda e um volume de caixa-d'água ou claraboia
     batch.quad(m.terrace, at(a, top), at(b, top), at(b2, top), at(a2, top), length / 4, depth / 4);
     box(batch, m.side, lerp(lerp(a, b2, 0.55), lerp(b, a2, 0.55), 0.5), Math.min(2.2, depth / 3), top, 1.6);
     return;
   }
-  const roof = kind === 4 ? m.metal : m.roof[(seed >>> 19) % m.roof.length];
+  const roof = kind === 7 ? m.metal : m.roof[(seed >>> 19) % m.roof.length];
+  if (kind === 6) { // mansarda de ardósia
+    const [f, g] = [move(a, inward, 1.1), move(b, inward, 1.1)];
+    const [f2, g2] = [move(a2, out, 1.1), move(b2, out, 1.1)];
+    const [c, d, c2, d2] = [lerp(f, g, 0.08), lerp(g, f, 0.08), lerp(f2, g2, 0.08), lerp(g2, f2, 0.08)];
+    const z = top + 2.2;
+    batch.quad(m.slate, at(a, top), at(b, top), at(d, z), at(c, z), length / 4, 1);
+    batch.quad(m.slate, at(b, top), at(b2, top), at(d2, z), at(d, z), depth / 4, 1);
+    batch.quad(m.slate, at(b2, top), at(a2, top), at(c2, z), at(d2, z), length / 4, 1);
+    batch.quad(m.slate, at(a2, top), at(a, top), at(c, z), at(c2, z), depth / 4, 1);
+    batch.quad(m.lead, at(c, z), at(d, z), at(d2, z), at(c2, z), length / 4, depth / 4);
+    return;
+  }
   const rise = Math.min(3, depth * 0.3);
+  if (kind === 4 || kind === 5) { // cumeeira da frente para os fundos, com a empena voltada para a rua
+    const [f, g] = [lerp(a, b, 0.5), lerp(a2, b2, 0.5)];
+    const peak = top + Math.min(3.2, length * 0.24);
+    batch.quad(roof, at(a, top), at(f, peak), at(g, peak), at(a2, top), length / 8, depth / 4);
+    batch.quad(roof, at(f, peak), at(b, top), at(b2, top), at(g, peak), length / 8, depth / 4);
+    batch.tri(m.side, at(a, top), at(b, top), at(f, peak));
+    batch.tri(m.side, at(b2, top), at(a2, top), at(g, peak));
+    return;
+  }
+  const hip = kind === 2 || kind === 3 ? Math.min(0.4, depth / 2 / length) : 0; // quanto a cumeeira recua: quatro águas
   const [r1, r2] = [move(a, inward, depth / 2), move(b, inward, depth / 2)];
-  batch.quad(roof, at(a, top), at(b, top), at(r2, top + rise), at(r1, top + rise), length / 4, depth / 7);
-  batch.quad(roof, at(b2, top), at(a2, top), at(r1, top + rise), at(r2, top + rise), length / 4, depth / 7);
-  batch.tri(m.side, at(a2, top), at(a, top), at(r1, top + rise));
-  batch.tri(m.side, at(b, top), at(b2, top), at(r2, top + rise));
-  if ((seed >>> 22) % 3 === 0) box(batch, m.side, lerp(r1, r2, 0.25), 0.8, top + rise * 0.5, rise * 0.5 + 1);
+  const [h1, h2] = [lerp(r1, r2, hip), lerp(r2, r1, hip)];
+  batch.quad(roof, at(a, top), at(b, top), at(h2, top + rise), at(h1, top + rise), length / 4, depth / 7);
+  batch.quad(roof, at(b2, top), at(a2, top), at(h1, top + rise), at(h2, top + rise), length / 4, depth / 7);
+  batch.tri(hip ? roof : m.side, at(a2, top), at(a, top), at(h1, top + rise), depth / 4);
+  batch.tri(hip ? roof : m.side, at(b, top), at(b2, top), at(h2, top + rise), depth / 4);
+  if ((seed >>> 22) % 3 === 0) box(batch, m.side, lerp(h1, h2, 0.25), 0.8, top + rise * 0.5, rise * 0.5 + 1);
 }
 
 // quadra do casario: calçada em volta, lotes de alturas diferentes e quintais mais baixos no miolo
-function house(batch, m, ring, id, fixed, clear) {
+function house(batchFor, m, ring, id, fixed, zones) {
   ring.forEach((start, i) => {
     const end = ring[(i + 1) % ring.length];
     const c = ring[(i + 2) % ring.length];
@@ -510,11 +575,11 @@ function house(batch, m, ring, id, fixed, clear) {
     // fachada um pouco recuada do contorno; a calçada vai para a frente dela
     const [a, b] = [move(start, inward, 0.5), move(end, inward, 0.5)];
     const [p, q] = [move(a, out, 1.9), move(b, out, 1.9)];
-    batch.quad(m.sidewalk, at(a, 0.15), at(b, 0.15), at(q, 0.15), at(p, 0.15), length / 3, 1);
+    batchFor(0).quad(m.sidewalk, at(a, 0.15), at(b, 0.15), at(q, 0.15), at(p, 0.15), length / 3, 1);
     const next = Math.hypot(c[0] - end[0], c[1] - end[1]);
-    if (next) batch.tri(m.sidewalk, at(b, 0.15), at(q, 0.15), at(move(b, [(c[1] - end[1]) / next, (end[0] - c[0]) / next], 1.9), 0.15));
+    if (next) batchFor(0).tri(m.sidewalk, at(b, 0.15), at(q, 0.15), at(move(b, [(c[1] - end[1]) / next, (end[0] - c[0]) / next], 1.9), 0.15));
     if (length < 2.5) {
-      batch.wall(m.side, a, b, 0, heightOf(2), 1, 2);
+      batchFor(0).wall(m.side, a, b, 0, heightOf(2), 1, 2);
       return;
     }
     const bays = Math.max(1, Math.round(length / BAY));
@@ -529,12 +594,16 @@ function house(batch, m, ring, id, fixed, clear) {
       const floors = fixed ?? (seed % 13 === 0 ? MAX_FLOORS : 2 + ((seed >>> 2) % 4));
       // casa que cairia na linha de visão da foto alinhada não entra; o resto da quadra fica
       const corners = [from, to, move(from, inward, depth), move(to, inward, depth)];
-      if (!clear.some((c) => corners.some((p) => inside(p, c))))
-        lot(batch, m, { a: from, b: to, inward, depth, bays: count, floors, seed });
+      const plot = [corners[0], corners[1], corners[3], corners[2]];
+      // casa que taparia a foto alinhada, ou que envolveria o fotógrafo, some só naquela vista
+      const mask = zones.reduce((bits, z, k) => (corners.some((p) => inside(p, z.ring)) || inside(z.eye, plot) ? bits | (1 << k) : bits), 0);
+      lot(batchFor(mask), m, { a: from, b: to, inward, depth, bays: count, floors, seed });
       done += count;
     }
   });
-  batch.cap(m.rooftops, ring, GROUND + FLOOR - 0.3, 40);
+  // o miolo coberto ficaria por cima de um fotógrafo que está dentro da quadra
+  const mask = zones.reduce((bits, z, k) => (inside(z.eye, ring) ? bits | (1 << k) : bits), 0);
+  batchFor(mask).cap(m.rooftops[hash(id) % m.rooftops.length], ring, GROUND + FLOOR - 0.3, 34 + (hash(id) % 17));
 }
 
 // volume de um marco: paredes de um só estilo, cornijas e cobertura (roof: null = obra sem telhado)
@@ -617,51 +686,88 @@ function features(batch, m, ring, mark, local) {
     towers(batch, m, ring, local([-46.6343, -23.5496]), 2, mark.height, true);
     crane(batch, m, centre, mark.height);
   } else if (mark.style === "palace") {
-    // mansarda de ardósia e cúpulas nos quatro cantos
+    // mansarda de ardósia e cúpulas nos dois cantos da fachada do vale, como nas fotos
     const inner = shrink(0.72);
     ring.forEach((a, i) => {
       const j = (i + 1) % ring.length;
       batch.quad(m.slate, at(a, mark.height + 1), at(ring[j], mark.height + 1), at(inner[j], mark.height + 6), at(inner[i], mark.height + 6), 6, 1);
     });
     batch.cap(m.slate, inner, mark.height + 6, 4);
-    for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
-      // planta de 4 cantos (ajustada à foto): uma cúpula em cada um
-      const corner = ring.length === 4 ? ring[[[1, 1], [-1, 1], [-1, -1], [1, -1]].findIndex(([x, y]) => x === sx && y === sy)]
-        : ring.reduce((best, p) => (p[0] * sx + p[1] * sy > best[0] * sx + best[1] * sy ? p : best));
+    // os dois cantos mais a oeste são os da frente (planta ajustada às fotos)
+    for (const corner of [...ring].sort((p, q) => p[0] - q[0]).slice(0, 2))
       dome(batch, m, lerp(corner, centre, 0.16), 3.2, mark.height + 1, mark.dome - 6.3, m.slate);
-    }
   }
 }
 
-// árvores e palmeiras nos parques, em posições estáveis
+function palm(batch, m, [x, y], height, radius, leaves) {
+  const trunk = Math.max(0.12, height * 0.022);
+  batch.add(m.trunk, new THREE.CylinderGeometry(trunk, trunk * 1.5, height, 6), x, y, height / 2);
+  for (let k = 0; k < 18; k++) { // folhas que sobem do alto do tronco e caem nas pontas
+    const a = (k * Math.PI * 2) / 18, d = [Math.cos(a), Math.sin(a)], side = [-d[1] * radius * 0.16, d[0] * radius * 0.16];
+    const lift = [0.6, 0.35, 0.12][k % 3];
+    const mid = move([x, y], d, radius * 0.55), tip = at(move([x, y], d, radius), height - radius * (k % 2 ? 0.05 : 0.35));
+    const [l, r] = [1, -1].map((s) => [mid[0] + side[0] * s, mid[1] + side[1] * s, height + radius * lift]);
+    batch.tri(leaves, [x, y, height], l, r);
+    batch.tri(leaves, l, r, tip);
+  }
+}
+
+// copa de vários volumes, para não parecer um sólido solto
+function tree(batch, m, [x, y], height, radius, leaves, detail = 0) { // detail 1: só as árvores vistas de perto na foto
+  batch.add(m.trunk, new THREE.CylinderGeometry(radius * 0.08, radius * 0.12, height, 6), x, y, height / 2);
+  for (const [dx, dy, dz, size] of [[0, 0, 0.1, 0.75], [0.5, 0.2, -0.1, 0.55], [-0.5, -0.15, -0.05, 0.55], [0.1, -0.5, -0.15, 0.5], [-0.15, 0.5, -0.1, 0.5]])
+    batch.add(leaves, new THREE.IcosahedronGeometry(radius * size, detail), x + dx * radius, y + dy * radius, height + dz * radius);
+}
+
+// árvores e palmeiras nos parques, em posições estáveis; a área da foto é plantada à parte
 function trees(batch, m, ring, clear) {
   const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
   for (let x = Math.min(...xs); x < Math.max(...xs); x += 7.5)
     for (let y = Math.min(...ys); y < Math.max(...ys); y += 7.5) {
       const n = hash(`${Math.round(x)}:${Math.round(y)}`);
       const p = [x + ((n % 50) / 10 - 2.5), y + (((n >>> 8) % 50) / 10 - 2.5)];
-      if (!inside(p, ring) || n % 7 === 0) continue;
+      if (!inside(p, ring) || n % 7 === 0 || clear.some((c) => inside(p, c))) continue;
       const leaves = m.leaves[(n >>> 16) % m.leaves.length];
-      if (clear.some((c) => inside(p, c))) { // na vista da foto só arbustos, que não tapam os palacetes
-        if (n % 3 === 0) batch.add(leaves, new THREE.IcosahedronGeometry(1 + (n % 5) / 10, 0), p[0], p[1], 0.7);
-        continue;
-      }
-      if (n % 9 === 1) { // palmeira
-        batch.add(m.trunk, new THREE.CylinderGeometry(0.22, 0.3, 9, 5), p[0], p[1], 4.5);
-        batch.add(leaves, new THREE.ConeGeometry(2.6, 1.4, 7), p[0], p[1], 9.4);
-      } else {
-        const size = 1.6 + ((n >>> 20) % 10) / 9;
-        batch.add(m.trunk, new THREE.CylinderGeometry(0.2, 0.28, 2.6, 5), p[0], p[1], 1.3);
-        batch.add(leaves, new THREE.IcosahedronGeometry(size, 0), p[0], p[1], 2.4 + size);
+      if (n % 9 === 1) palm(batch, m, p, 9, 2.6, leaves);
+      else tree(batch, m, p, 2.8 + ((n >>> 20) % 10) / 9, 2 + ((n >>> 20) % 10) / 12, leaves);
+    }
+}
+
+// canteiros, caminho, bancos, postes e plantas medidos na foto (tools/parque_foto.py)
+function park(batch, m, items, local) {
+  items.forEach((item, i) => {
+    const leaves = m.leaves[i % m.leaves.length];
+    if (item.anel) return batch.cap(item.tipo === "caminho" ? m.path : m.bed, item.anel.map(local), 0.12, 4);
+    const [x, y] = local(item.em);
+    if (item.tipo === "palmeira") palm(batch, m, [x, y], item.altura, item.raio, leaves);
+    else if (item.tipo === "arvore") tree(batch, m, [x, y], item.altura, item.raio, leaves, 1);
+    else if (item.tipo === "moita") batch.add(leaves, new THREE.IcosahedronGeometry(item.raio, 1).scale(1, 0.7, 1), x, y, item.raio * 0.5);
+    else if (item.tipo === "poste") {
+      batch.add(m.black, new THREE.CylinderGeometry(0.07, 0.13, item.altura, 6), x, y, item.altura / 2);
+      batch.add(m.tramGlass, new THREE.SphereGeometry(0.22, 8, 6), x, y, item.altura + 0.2);
+    } else { // banco com gente sentada
+      const angle = (-item.rumo * Math.PI) / 180; // comprido de lado a lado na foto
+      const along = [Math.cos(angle), Math.sin(angle)];
+      const width = 0.7 * item.gente + 0.9;
+      const piece = (material, p, [length, height, depth], z) =>
+        batch.add(material, new THREE.BoxGeometry(length, height, depth).rotateY(angle), p[0], p[1], z + height / 2);
+      piece(m.wood, [x, y], [width, 0.08, 0.5], 0.45);
+      for (const end of [-1, 1]) piece(m.black, move([x, y], along, (end * width) / 2.3), [0.08, 0.45, 0.45], 0);
+      for (let k = 0; k < item.gente; k++) {
+        const p = move([x, y], along, (k - (item.gente - 1) / 2) * 0.62);
+        piece(m.clothes[(i + k * 3) % m.clothes.length], p, [0.46, 0.7, 0.3], 0.53);
+        piece(m.skin, p, [0.22, 0.22, 0.22], 1.23);
+        piece(m.black, p, [0.4, 0.1, 0.4], 1.43);
       }
     }
+  });
 }
 
 /**
  * Cria a camada 3D a partir do resultado de prepare1930.
  * Devolve { setVisible(bool) }.
  */
-export function createCity(map, { blocks, landmarks, areas }, { streets, rails }) {
+export function createCity(map, { blocks, landmarks, areas }, { streets, rails, garden }) {
   const origin = [-46.6345, -23.5475];
   const merc = maplibregl.MercatorCoordinate.fromLngLat(origin, 0);
   const scale = merc.meterInMercatorCoordinateUnits();
@@ -677,11 +783,18 @@ export function createCity(map, { blocks, landmarks, areas }, { streets, rails }
 
   const m = materials();
   const batch = new Batch();
-  const clear = areas.features.filter((f) => f.properties.kind === "vista").map((f) => ringOf(f.geometry.coordinates[0]));
+  const zones = areas.features.filter((f) => f.properties.kind === "vista").map((f) => (
+    { id: f.properties.id, ring: ringOf(f.geometry.coordinates[0]), eye: local(f.properties.eye) }));
+  const hidden = new Map(); // vistas em que o lote some (bits) -> lote à parte
+  const batchFor = (mask) => {
+    if (!mask) return batch;
+    if (!hidden.has(mask)) hidden.set(mask, new Batch());
+    return hidden.get(mask);
+  };
   for (const f of blocks) {
     const ring = ringOf(f.geometry.coordinates[0]);
     const straight = simplify([...ring, ring[0]], 1.6).slice(0, -1);
-    house(batch, m, straight.length >= 3 ? straight : ring, f.properties.id, f.properties.hand ? 3 : undefined, clear);
+    house(batchFor, m, straight.length >= 3 ? straight : ring, f.properties.id, f.properties.hand ? 3 : undefined, zones);
   }
   for (const { geometry, mark } of landmarks) {
     const ring = ringOf(geometry.coordinates[0]);
@@ -689,7 +802,8 @@ export function createCity(map, { blocks, landmarks, areas }, { streets, rails }
     if (mark.towers) towers(batch, m, ring, local(mark.front), mark.towers, mark.height);
     features(batch, m, ring, mark, local);
   }
-  for (const f of areas.features) if (f.properties.kind === "parque") trees(batch, m, ringOf(f.geometry.coordinates[0]), clear);
+  for (const f of areas.features) if (f.properties.kind === "parque") trees(batch, m, ringOf(f.geometry.coordinates[0]), zones.filter((z) => z.id === "anhangabau").map((z) => z.ring));
+  park(batch, m, garden, local);
 
   const linesOf = ({ type, coordinates }) => (type === "LineString" ? [coordinates] : coordinates).map((line) => line.map(local));
   life(batch, m, streets.features.flatMap((f) => linesOf(f.geometry)), linesOf(rails.geometry));
@@ -700,6 +814,11 @@ export function createCity(map, { blocks, landmarks, areas }, { streets, rails }
   sun.position.set(-0.6, -0.8, 0.9);
   scene.add(sun);
   scene.add(...batch.meshes());
+  const groups = [...hidden].map(([mask, part]) => {
+    const group = new THREE.Group().add(...part.meshes());
+    scene.add(group);
+    return { mask, group };
+  });
 
   const camera = new THREE.Camera();
   const model = new THREE.Matrix4().makeTranslation(merc.x, merc.y, 0).scale(new THREE.Vector3(scale, -scale, scale));
@@ -719,13 +838,20 @@ export function createCity(map, { blocks, landmarks, areas }, { streets, rails }
     },
   });
 
-  const all = [...batch.parts.keys()];
+  const batches = [batch, ...hidden.values()];
+  const all = [...new Set(batches.flatMap((b) => [...b.parts.keys()]))];
   return {
     setVisible: (on) => map.setLayoutProperty("cidade3d", "visibility", on ? "visible" : "none"),
     setOpacity(value) { // para comparar com hoje
       for (const material of all) Object.assign(material, { transparent: value < 1, opacity: value });
       map.triggerRepaint();
     },
-    triangles: [...batch.parts.values()].reduce((sum, part) => sum + part.p.length / 9, 0),
+    setView(id) { // ao olhar por uma foto, esconde o que o fotógrafo não tinha na frente
+      const k = zones.findIndex((z) => z.id === id);
+      const bit = k < 0 ? 0 : 1 << k;
+      for (const { mask, group } of groups) group.visible = !(id && mask & bit);
+      map.triggerRepaint();
+    },
+    triangles: batches.flatMap((b) => [...b.parts.values()]).reduce((sum, part) => sum + part.p.length / 9, 0),
   };
 }

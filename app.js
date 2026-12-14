@@ -102,16 +102,16 @@ map.on("webglcontextrestored", () => { $("no-graphics").hidden = !layers1930; })
 let layers1930;
 function load1930() {
   return (layers1930 ??= (async () => {
-    const [{ createCity, prepare1930 }, { createPlaces }, sara, areas, streets, rails] = await Promise.all([
-      import("./cidade3d.js?v=18"), import("./lugares.js?v=7"),
-      ...["data/sara-1930.geojson?v=7", "data/areas-1930.geojson?v=4", "data/pauliceia-ruas-1930.geojson?v=2",
-        "data/trilhos-1930.geojson?v=2"].map((url) => fetch(url).then((r) => r.json())),
+    const [{ createCity, prepare1930 }, { createPlaces }, sara, areas, streets, rails, garden] = await Promise.all([
+      import("./cidade3d.js?v=26"), import("./lugares.js?v=11"),
+      ...["data/sara-1930.geojson?v=7", "data/areas-1930.geojson?v=8", "data/pauliceia-ruas-1930.geojson?v=2",
+        "data/trilhos-1930.geojson?v=2", "data/parque-1930.json?v=5"].map((url) => fetch(url).then((r) => r.json())),
     ]);
     const prepared = prepare1930(sara, data, areas);
     map.getSource("sara-blocks").setData(prepared.collection);
     addGround(areas); // antes da cidade, para ficar por baixo dela
     const started = performance.now();
-    const city = createCity(map, prepared, { streets, rails });
+    const city = createCity(map, prepared, { streets, rails, garden });
     console.info(`cidade 1930: ${city.triangles} triângulos em ${Math.round(performance.now() - started)} ms`);
     const places = await createPlaces(map, openPlace);
     let on = false;
@@ -130,6 +130,7 @@ function load1930() {
           map.once("idle", () => document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
       },
       apply,
+      view: (id) => city.setView(id),
       quiet(value) { places.setVisible(on && !value); }, // sem pontos nem nomes sobre a cena
     };
   })().catch((error) => {
@@ -234,7 +235,7 @@ function setYear(year) {
          "Fachadas, cores, telhados, sacadas, toldos, chaminés e árvores são desenhados no padrão da época: não copiam os reais. Cada lote tem de 2 a 6 andares, sorteados; a divisão dos lotes também.",
          "As quadras juntam vários lotes e as ruas aparecem um pouco mais largas que as reais, para continuarem legíveis.",
          "Os trilhos seguem as rotas de bonde de 1914 do Pauliceia, encaixadas no eixo das ruas; na Líbero Badaró, vêm da foto de Gaensly (c. 1920). Bondes, carros e pessoas são ilustração: quantidade, lugar e forma não vêm de registro.",
-         "Só a foto do Anhangabaú está alinhada com o modelo: a câmera, a planta dos Palacetes e a altura deles foram calculadas a partir dela, e a área que ela mostra livre ficou sem casas e sem árvores altas. Nas outras fotos o ângulo é apenas aproximado.",
+         "Alinhamento das fotos: em Anhangabaú, Palacetes, Sampaio Moreira, Líbero Badaró, e Martinelli a câmera foi calculada a partir de prédios conhecidos; no Theatro o encaixe é só aproximado, e na Rua 15 usa apenas o ponto de fuga da rua. Em algumas dessas vistas, casas genéricas que tapariam a foto ficam escondidas só enquanto se olha por ela (no mapa continuam). Fora do enquadramento da foto a cena aparece apagada. A planta, a altura e as cúpulas dos Palacetes vêm dessas fotos, assim como o plantio do Anhangabaú (espécies e formas são ilustração). A foto do Martinelli é posterior a 1930: a torre nela é bem mais alta. O Largo de São Bento, a fachada da Sé de 1915 e a multidão de 1932 não dão para sobrepor.",
          "O terreno é plano no modelo: o Viaducto do Chá e as ladeiras não aparecem em altura.",
          "Os nomes das ruas foram transcritos do mapa e do Pauliceia, com alguns acentos repostos.",
          "Nos marcos que ainda existem, o contorno é o de hoje. Os Palacetes Prates, os parques e a Praça da Sé foram traçados sobre o mapa. Cúpulas, torres e guindastes são interpretação.",
@@ -323,30 +324,38 @@ $("curtain").addEventListener("input", cut);
 
 // "ver deste ponto": câmera no ângulo aproximado do fotógrafo; a ficha encolhe para a foto
 let beforeLook; // para voltar aonde a pessoa estava
-function look(view) {
+function look(view, id) {
   if (flat) $("view").click();
   compare(false);
-  beforeLook = { center: map.getCenter(), zoom: map.getZoom() };
+  beforeLook = { center: map.getCenter(), zoom: map.getZoom(), padding: map.getPadding() };
   document.body.classList.add("looking");
-  layers1930?.then((l) => l.quiet(true));
+  layers1930?.then((l) => { l.quiet(true); l.view(id); });
+  const padding = { top: 0, bottom: 0, left: 0, right: 0 };
   const { eye, altitude, bearing, pitch, photo } = view;
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   if (photo) {
     // foto alinhada: o ângulo de visão e o lugar da imagem saem do foco e do ponto principal da foto
     const [focal, cx, cy, w, h] = photo;
-    const scale = Math.min(width / (2 * Math.max(cx, w - cx)), height / (2 * Math.max(cy, h - cy)));
+    // a foto inteira no meio da tela; o ponto principal (centro da perspectiva) vai para o lugar dele dentro dela
+    const scale = Math.min(width / w, height / h);
+    const [dx, dy] = [2 * (cx - w / 2) * scale, 2 * (cy - h / 2) * scale];
+    Object.assign(padding, { left: Math.max(0, dx), right: Math.max(0, -dx), top: Math.max(0, dy), bottom: Math.max(0, -dy) });
     map.setVerticalFieldOfView((2 * Math.atan(height / 2 / (scale * focal)) * 180) / Math.PI);
-    Object.assign($("ghost").style, { width: `${w * scale}px`, height: `${h * scale}px`,
-      left: `${width / 2 - cx * scale}px`, top: `${height / 2 - cy * scale}px` });
+    const frame = { width: `${w * scale}px`, height: `${h * scale}px`,
+      left: `${(width - w * scale) / 2}px`, top: `${(height - h * scale) / 2}px` };
+    Object.assign($("ghost").style, frame);
+    Object.assign($("matte").style, frame); // fora do enquadramento da foto a cena fica apagada
+    $("matte").hidden = false;
   } else map.setVerticalFieldOfView(55); // sem alinhamento: campo mais aberto, para não espremer entre paredes
   // sem o campo "elevation" do resultado: com ele o MapLibre 5.6 quebra a matriz e o mapa para de se mover
   const { center, zoom } = map.calculateCameraOptionsFromCameraLngLatAltRotation(eye, altitude, bearing, pitch);
-  map.easeTo({ center, zoom, bearing, pitch, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+  map.easeTo({ center, zoom, bearing, pitch, padding });
 }
 function stopLooking() {
   if (!document.body.classList.contains("looking")) return;
   document.body.classList.remove("looking");
-  $("ghost").hidden = true;
+  $("ghost").hidden = $("matte").hidden = true;
+  layers1930?.then((l) => l.view(null));
   map.setVerticalFieldOfView(flat ? 1 : 36.87);
   layers1930?.then((l) => l.quiet(false));
   map.easeTo({ ...beforeLook, ...camera(32, -38) });
@@ -424,8 +433,14 @@ map.once("style.load", async () => {
   // no celular o crédito começa recolhido atrás do "i", para não cobrir o mapa
   if (matchMedia("(max-width:700px)").matches)
     map.once("idle", () => document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
+  let soon;
   document.querySelectorAll("#timeline button[data-year]").forEach((b) =>
-    b.addEventListener("click", () => setYear(+b.dataset.year)));
+    b.addEventListener("click", () => {
+      clearTimeout(soon);
+      $("soon").hidden = b.getAttribute("aria-disabled") !== "true";
+      if ($("soon").hidden) return setYear(+b.dataset.year);
+      soon = setTimeout(() => ($("soon").hidden = true), 3000);
+    }));
 });
 
 function closeCard() { $("card").hidden = true; stopLooking(); }
@@ -461,7 +476,7 @@ function openPlace(place, page) {
   fade.append("Foto por cima", range);
   button.addEventListener("click", () => {
     const looking = !document.body.classList.contains("looking");
-    looking ? look(place.view) : stopLooking();
+    looking ? look(place.view, place.id) : stopLooking();
     button.textContent = looking ? "Voltar ao mapa" : "Ver deste ponto";
     if (looking && place.view.photo) Object.assign($("ghost"), { src: image.src, hidden: false }).style.opacity = range.value / 100;
   });

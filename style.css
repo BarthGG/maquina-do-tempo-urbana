@@ -61,6 +61,7 @@ button.pin { transition:none; } /* o MapLibre posiciona o marcador com transform
 .tag { position:absolute; bottom:132px; padding:3px 10px; border-radius:99px; background:var(--paper); font-size:12px; font-weight:600; }
 .tag.left { left:12px; }
 .tag.right { right:12px; }
+#matte { position:absolute; pointer-events:none; box-shadow:0 0 0 200vmax rgba(234,221,193,.9); }
 #ghost { position:absolute; max-width:none; pointer-events:none; }
 .fade { margin-top:8px; flex-direction:column; align-items:stretch; }
 .fade input { width:100%; }
@@ -75,6 +76,8 @@ body.looking #card dt, body.looking #card dd:not(:first-of-type), body.looking #
 
 #timeline { bottom:56px; left:50%; translate:-50% 0; display:flex; gap:4px; padding:6px; width:min(560px, calc(100% - 16px)); }
 #timeline button { position:relative; flex:1; border:0; border-radius:11px; background:none; padding:7px 4px; display:flex; flex-direction:column; align-items:center; }
+#timeline button[aria-disabled="true"] { opacity:.45; cursor:default; }
+#soon { position:absolute; z-index:3; bottom:132px; left:50%; translate:-50% 0; margin:0; padding:8px 14px; font-size:13px; white-space:nowrap; }
 #timeline b { white-space:nowrap; font:600 17px/1.1 var(--serif); font-variant-numeric:tabular-nums; }
 #timeline span { font-size:11px; opacity:.75; }
 h1.long { font-size:28px; line-height:1.1; }
