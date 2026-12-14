@@ -273,3 +273,6 @@ map.on("click", (e) => {
 });
 map.on("mouseenter", CLICKABLE, () => (map.getCanvas().style.cursor = "pointer"));
 map.on("mouseleave", CLICKABLE, () => (map.getCanvas().style.cursor = ""));
+
+// instalável e com abertura offline (sw.js)
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");

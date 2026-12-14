@@ -14,3 +14,7 @@ Site: https://barthgg.github.io/maquina-do-tempo-urbana/
 - Mapa: [MapLibre GL JS](https://maplibre.org/).
 - Planta de 1868 (WMS), ruas de 1930 e igrejas do mapa de 1881: [Projeto Pauliceia 2.0](https://pauliceia.unifesp.br) (UNIFESP, INPE, Arquivo Público do Estado de São Paulo, Emory University), sob [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Os arquivos `data/pauliceia-*.geojson` são derivados (recorte e seleção) e ficam sob a mesma licença. Gerados por `tools/fetch_pauliceia.py`.
 - Eras antigas (30 milhões de anos, 20 mil anos, 1500): só texto, uma área aproximada e os rios do mapa de 1881. As fontes aparecem no app, em "O que não sabemos".
+
+## Instalar no celular
+
+O site é um PWA. No Android (Chrome): menu ⋮ → "Instalar app". No iPhone (Safari): Compartilhar → "Adicionar à Tela de Início". Sem internet abrem os dados já guardados; o mapa de fundo de "Hoje" precisa de conexão. Ícones gerados por `tools/make_icons.py`.

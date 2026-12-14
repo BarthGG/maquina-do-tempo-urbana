@@ -1,0 +1,17 @@
+{
+  "name": "Máquina do Tempo Urbana",
+  "short_name": "Máquina do Tempo",
+  "description": "O Triângulo Histórico de São Paulo em seis momentos, com selos de confiança.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4ecdc",
+  "theme_color": "#8a4b1f",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
