@@ -18,3 +18,9 @@ Site: https://barthgg.github.io/maquina-do-tempo-urbana/
 ## Instalar no celular
 
 O site é um PWA. No Android (Chrome): menu ⋮ → "Instalar app". No iPhone (Safari): Compartilhar → "Adicionar à Tela de Início". Sem internet abrem os dados já guardados; o mapa de fundo de "Hoje" precisa de conexão. Ícones gerados por `tools/make_icons.py`.
+
+## 1930 em 3D
+
+- `cidade3d.js`: casario e marcos em three.js 0.169 (MIT), com texturas desenhadas no próprio código. Fachadas, telhados e alturas são **típicos**, não retratam cada prédio.
+- `lugares.js`, `data/lugares-1930.json`: fichas com foto. As fotos (`img/1930/`, `tools/fotos_1930.py`) são de domínio público, no Wikimedia Commons; autor, data e link aparecem em cada ficha.
+- `data/pauliceia-1930.geojson` (`tools/dados_1930.py`): endereços de 1915 a 1935 e linhas de bonde, Projeto Pauliceia 2.0 (CC BY-SA 4.0).

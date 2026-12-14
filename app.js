@@ -40,13 +40,13 @@ const ANCIENT = {
 };
 Object.assign(ERAS, ANCIENT);
 const SEALS = {
-  Documentado: "Há foto, planta ou escavação deste elemento.",
+  Documentado: "Há foto, planta, registro escrito ou escavação deste elemento.",
   Inferido: "Deduzido de dados reais sobre o lugar.",
   Típico: "Padrão da época, sem dado deste lugar.",
   Especulativo: "Hipótese plausível.",
 };
 const BUILDING_LAYERS = ["buildings", "sara-blocks", "colegio", "igrejas"];
-const CLICKABLE = [...BUILDING_LAYERS, "ruas", "agua", "aldeia"];
+const CLICKABLE = [...BUILDING_LAYERS, "enderecos", "bondes", "ruas", "agua", "aldeia"];
 const PAULICEIA = "Ruas, igrejas, rios e planta de 1868: Projeto Pauliceia 2.0 (CC BY-SA 4.0)";
 const PHOTO_1862 = {
   src: "img/colegio-1862.jpg",
@@ -93,6 +93,29 @@ function mapImage(id, file) {
   map.addLayer({ id, type: "raster", source: id }, "ruas"); // abaixo de ruas, rios e volumes
 }
 
+// 1930 tem módulos próprios (three.js, fotos, endereços): só baixam quando a era é aberta
+let layers1930;
+function load1930() {
+  return (layers1930 ??= (async () => {
+    const [{ createCity, prepare1930 }, { createPlaces }, sara] = await Promise.all([
+      import("./cidade3d.js?v=4"), import("./lugares.js?v=1"),
+      fetch("data/sara-1930.geojson?v=5").then((r) => r.json()),
+    ]);
+    const prepared = prepare1930(sara, data);
+    map.getSource("sara-blocks").setData(prepared.collection);
+    const city = createCity(map, prepared);
+    const places = await createPlaces(map, openPlace);
+    // as fontes novas reabrem o crédito; no celular ele volta para trás do "i"
+    if (matchMedia("(max-width:700px)").matches)
+      map.once("idle", () => document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
+    return { setVisible(on) { city.setVisible(on); places.setVisible(on); } };
+  })().catch((error) => {
+    layers1930 = undefined; // permite tentar de novo
+    $("summary").textContent = "Não foi possível carregar os volumes de 1930. Verifique a internet e toque em 1930 de novo.";
+    throw error;
+  }));
+}
+
 let currentYear = NOW;
 function setYear(year) {
   currentYear = year;
@@ -115,8 +138,12 @@ function setYear(year) {
   map.setLayoutProperty("sara-blocks", "visibility", era.sara ? "visible" : "none");
   for (const id of ["colegio", "igrejas"]) map.setLayoutProperty(id, "visibility", year === 1862 ? "visible" : "none");
   map.setLayoutProperty("ruas", "visibility", year === 1930 ? "visible" : "none");
+  $("extra-1930").hidden = year !== 1930;
+  if (year === 1930) load1930().then((l) => l.setVisible(currentYear === 1930));
+  else layers1930?.then((l) => l.setVisible(false));
   data.features.forEach((f) => (f.properties.visible = visible(f.properties, year)));
   map.getSource("elements").setData(data);
+  map.setLayoutProperty("buildings", "visibility", year === 1930 ? "none" : "visible"); // 1930 é desenhado por cidade3d.js
   map.setFilter("buildings", ["==", ["get", "visible"], true]);
   fadeIn();
 
@@ -127,7 +154,7 @@ function setYear(year) {
   $("era").textContent = era.name;
   $("summary").innerHTML = era.summary ?? {
     2026: `${shown} prédios do OpenStreetMap. Toque num prédio para ver a fonte.`,
-    1930: `Mapa da época ao fundo. Nos volumes, contorno ${seal("Inferido")} e altura ${seal("Típico")}.`,
+    1930: `Toque numa foto ou num prédio. Contornos do mapa da época ${seal("Inferido")}; fachadas, cores, telhados e alturas ${seal("Típico")}.`,
     1862: `Colégio a partir da foto; outras igrejas do mapa de 1881 (afaste o mapa). Ao fundo, planta de 1868. Posição ${seal("Inferido")}, medidas ${seal("Típico")}.`,
   }[year];
 
@@ -135,7 +162,10 @@ function setYear(year) {
   const gaps = ancient ? era.gaps : year >= NOW ? ["A altura e a data de muitos prédios não têm origem verificada."] : [
     `${undated} prédios de hoje não têm data de construção e ficaram de fora${later > 0 ? `; outros ${later} são posteriores a ${year}` : ""}.`,
     ...(era.sara
-      ? ["O SARA foi levantado entre 1928 e 1933.", "O Pauliceia marca todas as ruas como 1930–1940 em bloco, não uma a uma.", "Blocos claros extraídos por máquina e recortados pelas ruas do Pauliceia, onde o SARA mostra rua; a quadra do Pátio, traçada pelo Claude. Sem revisão humana."]
+      ? ["O SARA foi levantado entre 1928 e 1933.",
+         "As fachadas, cores e telhados são desenhados no padrão da época: não copiam os prédios reais. O número de andares das quadras é sorteado entre 2 e 4.",
+         "Nos marcos que ainda existem, o contorno é o de hoje. A Catedral aparece em obras; os Palacetes Prates e o antigo Viaduto do Chá não têm modelo próprio.",
+         "As fotos têm datas entre 1915 e a década de 1930. Endereços são registros de 1915 a 1935, ou de negócios ativos em 1930; a posição é aproximada.", "O Pauliceia marca todas as ruas como 1930–1940 em bloco, não uma a uma.", "Blocos claros extraídos por máquina e recortados pelas ruas do Pauliceia, onde o SARA mostra rua; a quadra do Pátio, traçada pelo Claude. Sem revisão humana."]
       : ["A planta do chão é de 1868, 6 anos depois de 1862.",
          "A posição do Colégio vem da reconstrução atual; as medidas foram escolhidas, não medidas.",
          "Igrejas vêm do mapa de 1881, 19 anos depois. Só entraram as fundadas até 1862.",
@@ -158,6 +188,7 @@ function setYear(year) {
     : { top: 0, bottom: 90, left: 340, right: 0 };
   // 1862: mesmo ângulo da foto, do pátio olhando para o Colégio
   if (year === 1862) map.easeTo({ center: [-46.63282, -23.54809], zoom: narrow ? 17.9 : 18.5, ...camera(72, 67), padding });
+  else if (year === 1930) map.easeTo({ padding, center: [-46.6352, -23.5467], zoom: narrow ? 16.9 : 17.5, ...camera(62, -38) });
   else if (ancient) map.easeTo({ padding, center: [-46.6345, -23.5468], zoom: narrow ? 14.6 : 15.2, ...camera(50, -20) });
   else map.easeTo({ padding, ...(map.getZoom() > 17.5 && { zoom: 16, ...camera(60, -20) }) });
 }
@@ -170,7 +201,7 @@ $("view").addEventListener("click", () => {
   for (const h of [map.dragRotate, map.touchPitch]) h[flat ? "disable" : "enable"]();
   for (const h of [map.touchZoomRotate, map.keyboard]) h[flat ? "disableRotation" : "enableRotation"]();
   map.setVerticalFieldOfView(flat ? 1 : 36.87); // ângulo mínimo: paredes somem, fica planta
-  map.easeTo(currentYear === 1862 ? camera(72, 67) : camera(60, -20));
+  map.easeTo(currentYear === 1862 ? camera(72, 67) : currentYear === 1930 ? camera(62, -38) : camera(60, -20));
   $("view").querySelector("b").textContent = flat ? "3D" : "2D";
   $("view").setAttribute("aria-label", `Ver mapa em ${flat ? "3D" : "2D"}`);
 });
@@ -178,12 +209,13 @@ $("view").addEventListener("click", () => {
 // troca de ano: os volumes surgem em vez de piscar
 function fadeIn() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  for (const id of BUILDING_LAYERS) {
+  const faded = BUILDING_LAYERS.filter((id) => id !== "sara-blocks");
+  for (const id of faded) {
     map.setPaintProperty(id, "fill-extrusion-opacity-transition", { duration: 0 });
     map.setPaintProperty(id, "fill-extrusion-opacity", 0);
   }
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    for (const id of BUILDING_LAYERS) {
+    for (const id of faded) {
       map.setPaintProperty(id, "fill-extrusion-opacity-transition", { duration: 280 });
       map.setPaintProperty(id, "fill-extrusion-opacity", 0.94);
     }
@@ -202,11 +234,12 @@ map.once("style.load", async () => {
       "fill-extrusion-opacity": 0.9,
     },
   });
-  map.addSource("sara-blocks", { type: "geojson", data: "data/sara-1930.geojson?v=5",
-    attribution: "Mapa SARA Brasil 1930: GeoSampa / Prefeitura de São Paulo (CC BY-SA 4.0)" });
+  // invisível: quem desenha 1930 é cidade3d.js; esta camada só responde ao toque
+  map.addSource("sara-blocks", { type: "geojson", data: { type: "FeatureCollection", features: [] },
+    attribution: "Mapa SARA Brasil 1930: GeoSampa / Prefeitura de São Paulo (CC BY-SA 4.0) | Contorno dos marcos © OpenStreetMap contributors (ODbL)" });
   map.addLayer({
     id: "sara-blocks", type: "fill-extrusion", source: "sara-blocks", layout: { visibility: "none" },
-    paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": ["case", ["get", "hand"], "#ad5f43", "#efe2c2"] },
+    paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-opacity": 0 },
   });
   map.addSource("colegio", { type: "geojson", data: "data/colegio-1862.geojson?v=3",
     attribution: "Posição derivada do OpenStreetMap (ODbL)" });
@@ -253,6 +286,30 @@ function closeCard() { $("card").hidden = true; }
 $("card-close").addEventListener("click", closeCard);
 addEventListener("keydown", (e) => e.key === "Escape" && closeCard());
 
+// texto vindo de arquivos de dados entra como texto, nunca como HTML
+function showCard(title, rows, figure) {
+  $("card-title").textContent = title;
+  $("card-figure").replaceChildren(...(figure ?? []));
+  $("card-body").replaceChildren(...rows.flatMap(([label, value]) => {
+    const dt = Object.assign(document.createElement("dt"), { textContent: label });
+    const dd = document.createElement("dd");
+    dd.append(...[value].flat());
+    return [dt, dd];
+  }));
+  $("card").hidden = false;
+  $("card").scrollTop = 0;
+  $("card").focus({ preventScroll: true });
+}
+const badge = (s) => Object.assign(document.createElement("span"), { className: `seal ${s}`, textContent: s });
+const link = (text, href) => Object.assign(document.createElement("a"), { textContent: text, href, target: "_blank", rel: "noopener" });
+
+function openPlace(place, page) {
+  const image = Object.assign(document.createElement("img"), { src: `img/1930/${place.id}.jpg`, alt: `Fotografia: ${place.name}, ${place.date}` });
+  const caption = document.createElement("figcaption");
+  caption.append(badge("Documentado"), ` Foto: ${place.author}, ${place.date}. Domínio público. `, link("Ficha no Commons", page));
+  showCard(place.name, [["O que se vê", place.text], ...(place.more ? [["Para saber mais", link(...place.more)]] : [])], [image, caption]);
+}
+
 map.on("click", (e) => {
   const layers = CLICKABLE.filter((id) => map.getLayer(id));
   const hit = map.queryRenderedFeatures(e.point, { layers })[0];
@@ -260,16 +317,21 @@ map.on("click", (e) => {
   const p = hit.properties;
   // dado do OSM é de hoje: no passado "Documentado" cai para "Inferido" (assumido igual); nunca sobe um selo
   const level = (s) => (currentYear < NOW && s === "Documentado" ? "Inferido" : s);
-  const row = (label, s) => `<dt>${label}</dt><dd>${seal(level(s))} ${SEALS[level(s)]}</dd>`;
+  const row = (label, s) => [label, [badge(level(s)), ` ${SEALS[level(s)]}`]];
+  if (hit.source === "pauliceia-1930") {
+    return showCard(p.name, [["O que era", p.kind], [p.kind === "Bonde" ? "Em operação" : "Registro", p.date],
+      ...(p.address ? [[p.kind === "Bonde" ? "Itinerário" : "Endereço", p.address]] : []),
+      row(p.kind === "Bonde" ? "Traçado" : "Posição", "Inferido"),
+      ["Fonte", `${p.source ? p.source + ". " : ""}Projeto Pauliceia 2.0 (CC BY-SA 4.0)`]]);
+  }
   const noHeight = p.height === undefined; // ruas, rios e zonas
-  $("card-title").textContent = p.name || "Prédio sem nome";
-  $("card-body").innerHTML = row(noHeight ? "Traçado" : "Contorno", p.footprint_seal) +
-    (noHeight ? "" : row(`Altura: ${Math.round(p.height)} m`, p.height_seal)) +
-    (hit.layer.id === "buildings" ? `<dt>Construção</dt><dd>${p.start ?? "data desconhecida"}</dd>` : "") +
-    `<dt>Fonte</dt><dd></dd>`;
-  $("card-body").lastElementChild.textContent = p.source;
-  $("card").hidden = false;
-  $("card").focus({ preventScroll: true });
+  showCard(p.name || (p.floors ? "Casario" : "Prédio sem nome"), [
+    row(noHeight ? "Traçado" : "Contorno", p.footprint_seal),
+    ...(noHeight ? [] : [row(`Altura: ${Math.round(p.height)} m`, p.height_seal)]),
+    ...(p.note ? [["Nota", p.note]] : []),
+    ...(hit.layer.id === "buildings" ? [["Construção", String(p.start ?? "data desconhecida")]] : []),
+    ["Fonte", p.source],
+  ]);
 });
 map.on("mouseenter", CLICKABLE, () => (map.getCanvas().style.cursor = "pointer"));
 map.on("mouseleave", CLICKABLE, () => (map.getCanvas().style.cursor = ""));

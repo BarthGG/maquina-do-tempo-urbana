@@ -1,12 +1,16 @@
 // Cache para instalar e abrir sem internet. Arquivos do site: rede primeiro, para nunca servir versão velha.
 // Os ladrilhos do OpenStreetMap não passam por aqui (a política de uso deles não permite guardá-los para offline).
-const CACHE = "odyssey-v1";
+const CACHE = "odyssey-v2";
 const LIB = "https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl";
+const THREE = "https://unpkg.com/three@0.169.0/build/three.module.min.js";
+const FOTOS = ["sao-bento", "rua-xv", "libero", "anhangabau", "prates", "martinelli", "sampaio", "teatro", "se-1915", "se-1932"];
 const CORE = [
   "./", "style.css", "app.js", "manifest.webmanifest", "img/colegio-1862.jpg", "img/icon-192.png",
   "data/elements.geojson", "data/sara-1930.geojson", "data/colegio-1862.geojson",
   "data/pauliceia-ruas-1930.geojson", "data/pauliceia-igrejas-1881.geojson", "data/pauliceia-agua-1881.geojson",
-  LIB + ".js", LIB + ".css",
+  "cidade3d.js", "lugares.js", "data/lugares-1930.json", "data/pauliceia-1930.geojson",
+  ...FOTOS.map((n) => `img/1930/${n}.jpg`),
+  LIB + ".js", LIB + ".css", THREE,
 ];
 
 self.addEventListener("install", (e) =>
@@ -19,7 +23,7 @@ self.addEventListener("activate", (e) =>
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  const lib = url.href.startsWith(LIB);
+  const lib = url.href.startsWith(LIB) || url.href === THREE;
   if (e.request.method !== "GET" || (!lib && url.origin !== location.origin)) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
