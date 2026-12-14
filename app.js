@@ -93,20 +93,25 @@ function mapImage(id, file) {
   map.addLayer({ id, type: "raster", source: id }, "ruas"); // abaixo de ruas, rios e volumes
 }
 
+// sem placa de vídeo (ou com ela falhando) o navegador derruba o desenho: dizer isso, em vez de tela vazia
+let lostGraphics = false;
+map.on("webglcontextlost", () => { lostGraphics = true; $("no-graphics").hidden = false; });
+map.on("webglcontextrestored", () => { $("no-graphics").hidden = !layers1930; });
+
 // 1930 tem módulos próprios (three.js, fotos, endereços): só baixam quando a era é aberta
 let layers1930;
 function load1930() {
   return (layers1930 ??= (async () => {
-    const [{ createCity, prepare1930 }, { createPlaces }, sara, areas] = await Promise.all([
-      import("./cidade3d.js?v=9"), import("./lugares.js?v=3"),
-      fetch("data/sara-1930.geojson?v=6").then((r) => r.json()),
-      fetch("data/areas-1930.geojson?v=1").then((r) => r.json()),
+    const [{ createCity, prepare1930 }, { createPlaces }, sara, areas, streets, rails] = await Promise.all([
+      import("./cidade3d.js?v=18"), import("./lugares.js?v=7"),
+      ...["data/sara-1930.geojson?v=7", "data/areas-1930.geojson?v=4", "data/pauliceia-ruas-1930.geojson?v=2",
+        "data/trilhos-1930.geojson?v=2"].map((url) => fetch(url).then((r) => r.json())),
     ]);
     const prepared = prepare1930(sara, data, areas);
     map.getSource("sara-blocks").setData(prepared.collection);
     addGround(areas); // antes da cidade, para ficar por baixo dela
     const started = performance.now();
-    const city = createCity(map, prepared);
+    const city = createCity(map, prepared, { streets, rails });
     console.info(`cidade 1930: ${city.triangles} triângulos em ${Math.round(performance.now() - started)} ms`);
     const places = await createPlaces(map, openPlace);
     let on = false;
@@ -118,7 +123,6 @@ function load1930() {
     return {
       setVisible(value) {
         on = value;
-        if (value) this.blend(0); // o controle volta a "1930" ao trocar de era; o desenho também
         places.setVisible(value);
         apply();
         // as fontes de 1930 reabrem o crédito; no celular ele volta para trás do "i"
@@ -127,45 +131,54 @@ function load1930() {
       },
       apply,
       quiet(value) { places.setVisible(on && !value); }, // sem pontos nem nomes sobre a cena
-      blend(t) { // 0 = 1930, 1 = hoje
-        city.setOpacity(1 - t);
-        map.setPaintProperty("calcamento", "fill-opacity", 1 - t);
-        map.setPaintProperty("parques", "fill-opacity", 1 - t);
-        map.setPaintProperty("sara", "raster-opacity", 1 - t);
-        map.setLayoutProperty("osm", "visibility", t ? "visible" : "none");
-        map.setPaintProperty("osm", "raster-opacity", 0.55 * t);
-        map.setFilter("buildings", t ? null : ["==", ["get", "visible"], true]);
-        map.setPaintProperty("buildings", "fill-extrusion-opacity", 0.94 * t);
-        map.setLayoutProperty("buildings", "visibility", t ? "visible" : "none");
-      },
     };
   })().catch((error) => {
-    layers1930 = undefined; // permite tentar de novo
-    $("summary").textContent = "Não foi possível carregar os volumes de 1930. Verifique a internet e toque em 1930 de novo.";
+    if (lostGraphics) $("no-graphics").hidden = false;
+    else {
+      layers1930 = undefined; // permite tentar de novo
+      $("summary").textContent = "Não foi possível carregar os volumes de 1930. Verifique a internet e toque em 1930 de novo.";
+    }
     throw error;
   }));
 }
 
 // chão de 1930: paralelepípedo onde o SARA mostra rua (as quadras cobrem o resto), parques e a Praça da Sé
-const GROUND_1930 = ["calcamento", "parques"];
-function addGround(areas) {
+const GROUND_1930 = ["calcamento", "parques", "vias-calcada", "vias-leito", "trilho-e", "trilho-d"];
+function cobbles(joint, stones) {
   const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }), g = canvas.getContext("2d");
-  g.fillStyle = "#c3bba9";
+  g.fillStyle = joint;
   g.fillRect(0, 0, 64, 64);
   for (let y = 0; y < 64; y += 8)
     for (let x = (y / 8) % 2 ? -4 : 0; x < 64; x += 8) {
-      g.fillStyle = (x * 7 + y * 3) % 5 ? "#d6cfbd" : "#cdc5b2";
+      g.fillStyle = stones[(x * 7 + y * 3) % 5 ? 0 : 1];
       g.fillRect(x + 1, y + 1, 6, 6);
     }
-  map.addImage("pedra", g.getImageData(0, 0, 64, 64), { pixelRatio: 4 });
+  return g.getImageData(0, 0, 64, 64);
+}
+function addGround(areas) {
+  map.addImage("pedra", cobbles("#9d9584", ["#b4ac99", "#ada491"]), { pixelRatio: 4 });
   // o mesmo retângulo que tools/vectorize_sara.py transformou em quadras
   const [w, s, e, n] = [-46.6390, -23.5515, -46.6300, -23.5425];
   map.addSource("calcamento", { type: "geojson",
     data: { type: "Feature", geometry: { type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } } });
   map.addSource("areas-1930", { type: "geojson", data: areas });
   map.addLayer({ id: "calcamento", type: "fill", source: "calcamento", paint: { "fill-pattern": "pedra" } });
-  map.addLayer({ id: "parques", type: "fill", source: "areas-1930", filter: ["!=", ["get", "kind"], "palacete"],
+  map.addLayer({ id: "parques", type: "fill", source: "areas-1930", filter: ["in", ["get", "kind"], ["literal", ["parque", "praca"]]],
     paint: { "fill-color": ["match", ["get", "kind"], "parque", "#93a468", "#cfc4ad"] } });
+  // leito escuro (paralelepípedo) e calçada clara ao longo dos eixos do Pauliceia: é o que faz a rua aparecer
+  map.addSource("vias-1930", { type: "geojson", data: "data/pauliceia-ruas-1930.geojson?v=2" });
+  // largura em metros: 71750 = metros por pixel no zoom 0 nesta latitude
+  const meters = (m) => ["interpolate", ["exponential", 2], ["zoom"], 14, (m * 2 ** 14) / 71750, 20, (m * 2 ** 20) / 71750];
+  for (const [id, color, width] of [["vias-calcada", "#aca28e", 13], ["vias-leito", "#5f574d", 8.5]])
+    map.addLayer({ id, type: "line", source: "vias-1930",
+      layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": color, "line-width": meters(width) } });
+  map.addImage("paralelepipedo", cobbles("#4c453d", ["#6d6459", "#635b50"]), { pixelRatio: 4 });
+  map.setPaintProperty("vias-leito", "line-pattern", "paralelepipedo");
+  // dois trilhos por linha, a 1,4 m um do outro
+  map.addSource("trilhos-1930", { type: "geojson", data: "data/trilhos-1930.geojson?v=2" });
+  for (const [id, side] of [["trilho-e", -0.7], ["trilho-d", 0.7]])
+    map.addLayer({ id, type: "line", source: "trilhos-1930", minzoom: 15.5,
+      paint: { "line-color": "#d5d0c6", "line-width": meters(0.22), "line-offset": meters(side) } });
 }
 
 let currentYear = NOW;
@@ -191,7 +204,6 @@ function setYear(year) {
   for (const id of ["colegio", "igrejas"]) map.setLayoutProperty(id, "visibility", year === 1862 ? "visible" : "none");
   map.setLayoutProperty("ruas", "visibility", "none"); // em 1930 as ruas são o calçamento; no 2D, o próprio SARA
   $("extra-1930").hidden = year !== 1930;
-  if (map.getLayer("sara")) map.setPaintProperty("sara", "raster-opacity", 1);
   if (year === 1930) load1930().then((l) => l.setVisible(currentYear === 1930));
   else layers1930?.then((l) => l.setVisible(false));
   data.features.forEach((f) => (f.properties.visible = visible(f.properties, year)));
@@ -199,7 +211,7 @@ function setYear(year) {
   map.setLayoutProperty("buildings", "visibility", year === 1930 ? "none" : "visible"); // 1930 é desenhado por cidade3d.js
   map.setPaintProperty("buildings", "fill-extrusion-opacity", 0.94);
   stopLooking();
-  $("compare").value = 0;
+  compare(false);
   map.setFilter("buildings", ["==", ["get", "visible"], true]);
   fadeIn();
 
@@ -221,6 +233,8 @@ function setYear(year) {
       ? ["O SARA foi levantado entre 1928 e 1933.",
          "Fachadas, cores, telhados, sacadas, toldos, chaminés e árvores são desenhados no padrão da época: não copiam os reais. Cada lote tem de 2 a 6 andares, sorteados; a divisão dos lotes também.",
          "As quadras juntam vários lotes e as ruas aparecem um pouco mais largas que as reais, para continuarem legíveis.",
+         "Os trilhos seguem as rotas de bonde de 1914 do Pauliceia, encaixadas no eixo das ruas; na Líbero Badaró, vêm da foto de Gaensly (c. 1920). Bondes, carros e pessoas são ilustração: quantidade, lugar e forma não vêm de registro.",
+         "Só a foto do Anhangabaú está alinhada com o modelo: a câmera, a planta dos Palacetes e a altura deles foram calculadas a partir dela, e a área que ela mostra livre ficou sem casas e sem árvores altas. Nas outras fotos o ângulo é apenas aproximado.",
          "O terreno é plano no modelo: o Viaducto do Chá e as ladeiras não aparecem em altura.",
          "Os nomes das ruas foram transcritos do mapa e do Pauliceia, com alguns acentos repostos.",
          "Nos marcos que ainda existem, o contorno é o de hoje. Os Palacetes Prates, os parques e a Praça da Sé foram traçados sobre o mapa. Cúpulas, torres e guindastes são interpretação.",
@@ -247,7 +261,7 @@ function setYear(year) {
     : { top: 0, bottom: 90, left: 340, right: 0 };
   // 1862: mesmo ângulo da foto, do pátio olhando para o Colégio
   if (year === 1862) map.easeTo({ center: [-46.63282, -23.54809], zoom: narrow ? 17.9 : 18.5, ...camera(72, 67), padding });
-  else if (year === 1930) map.easeTo({ padding, center: [-46.6352, -23.5467], zoom: narrow ? 16.9 : 17.5, ...camera(52, -38) });
+  else if (year === 1930) map.easeTo({ padding, center: [-46.6352, -23.5467], zoom: narrow ? 16.9 : 17.5, ...camera(32, -38) });
   else if (ancient) map.easeTo({ padding, center: [-46.6345, -23.5468], zoom: narrow ? 14.6 : 15.2, ...camera(50, -20) });
   else map.easeTo({ padding, ...(map.getZoom() > 17.5 && { zoom: 16, ...camera(60, -20) }) });
 }
@@ -260,35 +274,82 @@ $("view").addEventListener("click", () => {
   for (const h of [map.dragRotate, map.touchPitch]) h[flat ? "disable" : "enable"]();
   for (const h of [map.touchZoomRotate, map.keyboard]) h[flat ? "disableRotation" : "enableRotation"]();
   map.setVerticalFieldOfView(flat ? 1 : 36.87); // ângulo mínimo: paredes somem, fica planta
-  map.easeTo(currentYear === 1862 ? camera(72, 67) : currentYear === 1930 ? camera(52, -38) : camera(60, -20));
+  map.easeTo(currentYear === 1862 ? camera(72, 67) : currentYear === 1930 ? camera(32, -38) : camera(60, -20));
   $("view").querySelector("b").textContent = flat ? "3D" : "2D";
   $("view").setAttribute("aria-label", `Ver mapa em ${flat ? "3D" : "2D"}`);
   stopLooking();
   if (currentYear === 1930) layers1930?.then((l) => l.apply());
 });
 
-$("compare").addEventListener("input", (e) => layers1930?.then((l) => l.blend(e.target.value / 100)));
+// cortina: um segundo mapa, só com o que existe hoje, por cima do de 1930 e cortado na posição do controle
+let today;
+function sync() {
+  if (!today || $("today").hidden) return;
+  today.setVerticalFieldOfView(map.getVerticalFieldOfView());
+  today.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() });
+}
+function cut() {
+  const v = +$("curtain").value;
+  const x = `calc(${v}% + ${(0.5 - v / 100) * 44}px)`; // o centro do botão de 44px, não a borda do controle
+  $("today").style.clipPath = `inset(0 0 0 ${x})`;
+  $("curtain-line").style.left = x;
+}
+function compare(on) {
+  $("today").hidden = $("curtain-ui").hidden = !on;
+  $("compare").textContent = on ? "Fechar comparação" : "Comparar com hoje";
+  $("compare").setAttribute("aria-pressed", String(on));
+  if (!on) return;
+  today ??= new maplibregl.Map({
+    container: "today", interactive: false, attributionControl: false, maxPitch: 85,
+    style: {
+      version: 8,
+      sources: { osm: map.getStyle().sources.osm, elements: { type: "geojson", data } },
+      layers: [
+        { id: "ground", type: "background", paint: { "background-color": "#f4ecdc" } },
+        { id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.5, "raster-opacity": 0.75 } },
+        { id: "buildings", type: "fill-extrusion", source: "elements", paint: {
+          "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": map.getPaintProperty("buildings", "fill-extrusion-color"),
+          "fill-extrusion-opacity": 0.94 } },
+      ],
+    },
+  });
+  today.resize();
+  sync();
+  cut();
+}
+map.on("move", sync);
+$("compare").addEventListener("click", () => compare($("today").hidden));
+$("curtain").addEventListener("input", cut);
 
 // "ver deste ponto": câmera no ângulo aproximado do fotógrafo; a ficha encolhe para a foto
 let beforeLook; // para voltar aonde a pessoa estava
 function look(view) {
   if (flat) $("view").click();
+  compare(false);
   beforeLook = { center: map.getCenter(), zoom: map.getZoom() };
   document.body.classList.add("looking");
   layers1930?.then((l) => l.quiet(true));
-  // o MapLibre mira um ponto do chão: fica à frente do fotógrafo, à distância da câmera
-  const { eye: [lon, lat], bearing, pitch, distance } = view;
-  const ground = distance * Math.sin((pitch * Math.PI) / 180);
-  const center = [lon + (ground * Math.sin((bearing * Math.PI) / 180)) / 102000,
-    lat + (ground * Math.cos((bearing * Math.PI) / 180)) / 111000];
-  const zoom = Math.log2((1.5 * map.getContainer().clientHeight * 71750) / distance);
+  const { eye, altitude, bearing, pitch, photo } = view;
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  if (photo) {
+    // foto alinhada: o ângulo de visão e o lugar da imagem saem do foco e do ponto principal da foto
+    const [focal, cx, cy, w, h] = photo;
+    const scale = Math.min(width / (2 * Math.max(cx, w - cx)), height / (2 * Math.max(cy, h - cy)));
+    map.setVerticalFieldOfView((2 * Math.atan(height / 2 / (scale * focal)) * 180) / Math.PI);
+    Object.assign($("ghost").style, { width: `${w * scale}px`, height: `${h * scale}px`,
+      left: `${width / 2 - cx * scale}px`, top: `${height / 2 - cy * scale}px` });
+  } else map.setVerticalFieldOfView(55); // sem alinhamento: campo mais aberto, para não espremer entre paredes
+  // sem o campo "elevation" do resultado: com ele o MapLibre 5.6 quebra a matriz e o mapa para de se mover
+  const { center, zoom } = map.calculateCameraOptionsFromCameraLngLatAltRotation(eye, altitude, bearing, pitch);
   map.easeTo({ center, zoom, bearing, pitch, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
 }
 function stopLooking() {
   if (!document.body.classList.contains("looking")) return;
   document.body.classList.remove("looking");
+  $("ghost").hidden = true;
+  map.setVerticalFieldOfView(flat ? 1 : 36.87);
   layers1930?.then((l) => l.quiet(false));
-  map.easeTo({ ...beforeLook, ...camera(52, -38) });
+  map.easeTo({ ...beforeLook, ...camera(32, -38) });
 }
 
 // troca de ano: os volumes surgem em vez de piscar
@@ -359,7 +420,7 @@ map.once("style.load", async () => {
   map.addLayer({ id: "aldeia-borda", type: "line", source: "aldeia", layout: { visibility: "none" },
     paint: { "line-color": "#7b2a8c", "line-width": 2, "line-dasharray": [3, 2] } });
   map.setLight({ anchor: "viewport", color: "#fff1d6", intensity: 0.4, position: [1.4, 200, 35] });
-  setYear(NOW);
+  setYear(1930); // a era mais completa
   // no celular o crédito começa recolhido atrás do "i", para não cobrir o mapa
   if (matchMedia("(max-width:700px)").matches)
     map.once("idle", () => document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
@@ -393,13 +454,19 @@ function openPlace(place, page) {
   const caption = document.createElement("figcaption");
   caption.append(badge("Documentado"), ` Foto: ${place.author}, ${place.date}. Domínio público. `, link("Ficha no Commons", page));
   const button = Object.assign(document.createElement("button"), { type: "button", className: "action", textContent: "Ver deste ponto" });
+  // a foto transparente sobre a cena, para conferir o que bate e o que não bate
+  const fade = Object.assign(document.createElement("label"), { className: "slider fade" });
+  const range = Object.assign(document.createElement("input"), { type: "range", min: 0, max: 100, value: 0 });
+  range.addEventListener("input", () => ($("ghost").style.opacity = range.value / 100));
+  fade.append("Foto por cima", range);
   button.addEventListener("click", () => {
     const looking = !document.body.classList.contains("looking");
     looking ? look(place.view) : stopLooking();
     button.textContent = looking ? "Voltar ao mapa" : "Ver deste ponto";
+    if (looking && place.view.photo) Object.assign($("ghost"), { src: image.src, hidden: false }).style.opacity = range.value / 100;
   });
   stopLooking();
-  showCard(place.name, [...(place.view ? [["Ângulo aproximado", [button, " ", badge("Inferido")]]] : []),
+  showCard(place.name, [...(place.view ? [["Ângulo aproximado", [button, " ", badge("Inferido"), ...(place.view.photo ? [fade] : [])]]] : []),
     ["O que se vê", place.text], ...(place.more ? [["Para saber mais", link(...place.more)]] : [])], [image, caption]);
 }
 

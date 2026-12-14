@@ -98,56 +98,30 @@ def ring_of(comp, eps=9.0):
 
 # largura aberta ao longo de cada eixo de rua (Pauliceia, CC BY-SA 4.0), em metros; um pouco maior que a real,
 # para as ruas continuarem legíveis vistas de cima
-STREET_M, WIDE_M = 10, 18
+STREET_M, WIDE_M = 13, 18
 WIDE = ("Avenida", "Largo", "Praça", "Parque")
 LOTS_PX = 15  # fecha as divisas de lote (~4 m) para cada quadra virar um só volume
 
-def snap(a, b, brown, reach, half):
-    """Desloca o trecho a-b (pixels) para onde há menos quadra edificada; None se não houver rua ali."""
-    length = math.dist(a, b)
-    if length < 1:
-        return None
-    nx, ny = (a[1] - b[1]) / length, (b[0] - a[0]) / length  # normal ao trecho
-    t = np.linspace(0, 1, max(2, int(length / 4)))[:, None]
-    off = np.arange(-half, half + 1, 3)[None, :]  # faixa amostrada em volta do eixo
-    xs = a[0] + (b[0] - a[0]) * t + nx * off
-    ys = a[1] + (b[1] - a[1]) * t + ny * off
-    h, w = brown.shape
-    def built(shift):
-        x = np.clip(np.rint(xs + nx * shift).astype(int), 0, w - 1)
-        y = np.clip(np.rint(ys + ny * shift).astype(int), 0, h - 1)
-        return brown[y, x].mean()
-    # empate: fica com o menor deslocamento
-    best = min(range(-reach, reach + 1, 2), key=lambda d: (built(d), abs(d)))
-    if built(best) > 0.55:  # nomes de rua escurecem a via
-        return None
-    return [(a[0] + nx * best, a[1] + ny * best), (b[0] + nx * best, b[1] + ny * best)]
-
-def cut_streets(mask_img, brown, bbox, mpp):
-    """Apaga da máscara as ruas de 1930: bordas retas e nada de bloco no meio da via."""
+def cut_streets(mask_img, bbox, mpp):
+    """Apaga da máscara as ruas de 1930, no mesmo eixo que o app desenha: nada de bloco no meio da via."""
     x1, y1 = to_merc(*bbox[:2])
     x2, y2 = to_merc(*bbox[2:])
     w, h = mask_img.size
     path = pathlib.Path(__file__).resolve().parent.parent / "data/pauliceia-ruas-1930.geojson"
     draw = ImageDraw.Draw(mask_img)
-    reach, half = round(7 / mpp), round(6 / 2 / mpp)
-    cut = guessed = 0
+    cut = 0
     for f in json.loads(path.read_text(encoding="utf-8"))["features"]:
         g = f["geometry"]
         width = WIDE_M if str(f["properties"].get("name") or "").startswith(WIDE) else STREET_M
         for line in g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]:
             pts = [((x - x1) / (x2 - x1) * w, (y2 - y) / (y2 - y1) * h) for x, y in (to_merc(*c[:2]) for c in line)]
             for a, b in zip(pts, pts[1:]):
-                moved = snap(a, b, brown, reach, half)
-                if moved is None:  # rótulo ou mancha escondem a via: vale o eixo do Pauliceia
-                    moved = [a, b]
-                    guessed += 1
                 cut += 1
-                draw.line(moved, fill=0, width=round(width / mpp))
-                for x, y in moved:  # pontas arredondadas, sem dentes nas esquinas
+                draw.line((a, b), fill=0, width=round(width / mpp))
+                for x, y in (a, b):  # pontas arredondadas, sem dentes nas esquinas
                     r = width / mpp / 2
                     draw.ellipse((x - r, y - r, x + r, y + r), fill=0)
-    print(cut, "trechos de rua abertos;", guessed, "sem ajuste ao SARA")
+    print(cut, "trechos de rua abertos")
     return mask_img
 
 def px_to_lonlat(px, py, bbox, size):
@@ -174,11 +148,6 @@ def feature(i, coords, name="", hand=False):
             }}
 
 def self_check():
-    quadra = np.ones((100, 100), bool)
-    quadra[:, 40:60] = False  # rua vertical em x 40..59
-    moved = snap((60, 10), (60, 90), quadra, 20, 6)
-    assert moved and abs(moved[0][0] - 50) <= 4, moved
-    assert snap((10, 10), (10, 90), np.ones((100, 100), bool), 20, 6) is None
     m = np.zeros((20, 20), bool)
     m[5:15, 5:15] = True
     m[9:11, 9:11] = False  # buraco deve ser ignorado
@@ -203,7 +172,7 @@ def main():
     m = m.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))  # remove ruído e pontes < ~2 m
     m = m.filter(ImageFilter.MaxFilter(LOTS_PX)).filter(ImageFilter.MinFilter(LOTS_PX))
     mpp = (x2 - x1) / w * math.cos(math.radians(BBOX[1]))  # metros reais por pixel
-    m = cut_streets(m, g <= 135, BBOX, mpp)  # rua é clara (verde alto); quadra é escura
+    m = cut_streets(m, BBOX, mpp)
     mask = np.asarray(m) > 127
 
     feats = []

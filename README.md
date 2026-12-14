@@ -26,3 +26,6 @@ O site é um PWA. No Android (Chrome): menu ⋮ → "Instalar app". No iPhone (S
 - `data/pauliceia-1930.geojson` (`tools/dados_1930.py`): endereços de 1915 a 1935 e linhas de bonde, Projeto Pauliceia 2.0 (CC BY-SA 4.0).
 - `data/areas-1930.geojson` (`tools/areas_1930.py`): parques, Praça da Sé e Palacetes Prates traçados à mão sobre o SARA.
 - Na era 1930: comparação com hoje, legenda com filtro, nomes de ruas como no mapa, vista 2D só com o mapa da época e "ver deste ponto" (ângulo aproximado) nas fotos.
+- `data/trilhos-1930.geojson` (`tools/trilhos.py`): rotas de bonde de 1914 (Pauliceia) encaixadas no eixo das ruas. Bondes, carros e pessoas são ilustração (Típico).
+- "Comparar com hoje" é uma cortina (segundo mapa só com o que existe hoje); "Ver deste ponto" permite sobrepor a foto com transparência. Em `data/lugares-1930.json`, `view` é olho, altura em metros, direção e inclinação.
+- `tools/alinhar_foto.py`: resolve a câmera de uma foto e a planta dos Palacetes a partir de pontos marcados nela (rodar depois de `tools/areas_1930.py`). Modelo para alinhar as outras fotos; a sobreposição só aparece nas alinhadas. Pitch 84: em 85 o MapLibre 5.6 calcula a câmera errada.

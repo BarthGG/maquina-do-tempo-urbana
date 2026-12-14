@@ -9,22 +9,31 @@
 <link rel="icon" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div id="map" aria-label="Mapa do Triângulo Histórico de São Paulo"></div>
 
+<div id="today" hidden aria-hidden="true"></div>
+<div id="curtain-ui" hidden>
+  <i id="curtain-line"></i>
+  <span class="tag left">1930</span><span class="tag right">Hoje · © OpenStreetMap (ODbL)</span>
+  <input type="range" id="curtain" min="0" max="100" value="50" aria-label="Cortina: 1930 à esquerda, hoje à direita">
+</div>
+<img id="ghost" hidden alt="">
+
 <header id="panel" class="glass">
   <p class="kicker">Máquina do Tempo Urbana · Triângulo Histórico</p>
   <div aria-live="polite">
-    <h1 id="title">Hoje</h1>
+    <h1 id="title">1930</h1>
+      <p id="no-graphics" role="alert" hidden>O navegador não conseguiu usar a placa de vídeo para desenhar o mapa. Feche outras abas e recarregue a página.</p>
     <p class="era" id="era"></p>
     <p id="summary"></p>
   </div>
   <figure id="photo" hidden></figure>
   <section id="extra-1930" hidden aria-label="Lugares de 1930">
     <div id="places"></div>
-    <label class="slider" for="compare"><span>1930</span><input type="range" id="compare" min="0" max="100" value="0" aria-label="Comparar 1930 com hoje"><span>Hoje</span></label>
+    <button type="button" id="compare" class="action" aria-pressed="false">Comparar com hoje</button>
     <details>
       <summary>Legenda dos pontos e linhas</summary>
       <div id="data-legend"></div>
@@ -49,16 +58,16 @@
 </aside>
 
 <nav id="timeline" class="glass" aria-label="Linha do tempo">
-  <button type="button" data-year="-30000000" aria-pressed="false" aria-label="30 milhões de anos atrás"><b>30 Ma</b><span>Bacia</span></button>
-  <button type="button" data-year="-18000" aria-pressed="false" aria-label="20 mil anos atrás"><b>20 mil</b><span>Gelo</span></button>
-  <button type="button" data-year="1500" aria-pressed="false"><b>1500</b><span>Aldeia</span></button>
-  <button type="button" data-year="1862" aria-pressed="false"><b>1862</b><span>Império</span></button>
-  <button type="button" data-year="1930" aria-pressed="false"><b>1930</b><span>Café</span></button>
-  <button type="button" data-year="2026" aria-pressed="true"><b>Hoje</b><span>2026</span></button>
+  <button type="button" data-year="-30000000" aria-pressed="false" aria-label="30 milhões de anos atrás (em construção)"><b>30 Ma</b><span>em breve</span></button>
+  <button type="button" data-year="-18000" aria-pressed="false" aria-label="20 mil anos atrás (em construção)"><b>20 mil</b><span>em breve</span></button>
+  <button type="button" data-year="1500" aria-pressed="false" aria-label="1500 (em construção)"><b>1500</b><span>em breve</span></button>
+  <button type="button" data-year="1862" aria-pressed="false" aria-label="1862 (em construção)"><b>1862</b><span>em breve</span></button>
+  <button type="button" data-year="1930" aria-pressed="true"><b>1930</b><span>Café</span></button>
+  <button type="button" data-year="2026" aria-pressed="false"><b>Hoje</b><span>2026</span></button>
   <button type="button" id="view" aria-label="Ver mapa em 2D"><b>2D</b><span>Vista</span></button>
 </nav>
 
 <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

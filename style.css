@@ -50,6 +50,20 @@ button.pin { transition:none; } /* o MapLibre posiciona o marcador com transform
 .swatch { width:12px; height:12px; border-radius:50%; background:var(--c); flex:none; }
 .swatch.line { width:18px; height:4px; border-radius:2px; }
 .action { border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:99px; padding:6px 14px; min-height:36px; }
+/* cortina 1930 | hoje */
+#today { position:absolute; inset:0; background:#f4ecdc; pointer-events:none; }
+#curtain-ui { position:absolute; inset:0; pointer-events:none; }
+#curtain-line { position:absolute; top:0; bottom:0; width:3px; margin-left:-1.5px; background:#fff; box-shadow:0 0 8px rgb(0 0 0 / .5); }
+#curtain { position:absolute; left:0; top:62%; width:100%; height:44px; margin:0; appearance:none; background:none; pointer-events:none; }
+#curtain::-webkit-slider-thumb { appearance:none; width:44px; height:44px; border-radius:50%; border:3px solid #fff; background:var(--accent); pointer-events:auto; cursor:ew-resize; }
+#curtain::-moz-range-thumb { width:38px; height:38px; border-radius:50%; border:3px solid #fff; background:var(--accent); pointer-events:auto; cursor:ew-resize; }
+#curtain:focus-visible::-webkit-slider-thumb { outline:3px solid #1e6fd9; outline-offset:2px; }
+.tag { position:absolute; bottom:132px; padding:3px 10px; border-radius:99px; background:var(--paper); font-size:12px; font-weight:600; }
+.tag.left { left:12px; }
+.tag.right { right:12px; }
+#ghost { position:absolute; max-width:none; pointer-events:none; }
+.fade { margin-top:8px; flex-direction:column; align-items:stretch; }
+.fade input { width:100%; }
 /* vendo do ponto do fotógrafo: sobra a foto, pequena, ao lado da cena */
 body.looking #panel, body.looking .pin { display:none; }
 body.looking #card { top:14px; bottom:auto; width:240px; }

@@ -16,7 +16,7 @@ const SPELLING = {
 };
 const LANDMARK_NAMES = [
   ["Edifício Martinelli", -46.63523, -23.54547], ["Theatro Municipal", -46.63871, -23.54535],
-  ["Cathedral da Sé (em obras)", -46.63436, -23.55123], ["Palacetes Prates", -46.63665, -23.54665],
+  ["Cathedral da Sé (em obras)", -46.63436, -23.55123], ["Palacetes Prates", -46.63705, -23.54665],
   ["Sampaio Moreira", -46.63617, -23.54673], ["Mosteiro de São Bento", -46.63384, -23.54374],
   ["Palacio do Governo", -46.63285, -23.54795], ["Parque do Anhangabahú", -46.63745, -23.54765],
   ["Praça da Sé", -46.63425, -23.54995],
@@ -60,7 +60,7 @@ function streetPoints(streets) {
 
 export async function createPlaces(map, openCard) {
   const [places, points, streets] = await Promise.all(
-    ["data/lugares-1930.json?v=3", "data/pauliceia-1930.geojson?v=1", "data/pauliceia-ruas-1930.geojson?v=2"]
+    ["data/lugares-1930.json?v=7", "data/pauliceia-1930.geojson?v=1", "data/pauliceia-ruas-1930.geojson?v=2"]
       .map(async (url) => (await fetch(url)).json()));
 
   map.addSource("pauliceia-1930", { type: "geojson", data: points,
@@ -77,7 +77,7 @@ export async function createPlaces(map, openCard) {
       return { type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: { icon: `${id}-${i}` } };
     }) } });
     map.addLayer({ id, type: "symbol", source: id, minzoom,
-      layout: { "icon-image": ["get", "icon"], "icon-padding": 4, ...(strong && { "icon-anchor": "bottom", "icon-offset": [0, -16] }) } });
+      layout: { "icon-image": ["get", "icon"], "icon-padding": 4, ...(strong && { "icon-anchor": "top", "icon-offset": [0, 4] }) } });
   }
 
   const open = (place) => {
