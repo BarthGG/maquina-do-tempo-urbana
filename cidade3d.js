@@ -14,18 +14,19 @@ export function hash(text) {
   return h >>> 0;
 }
 export const heightOf = (floors) => GROUND + (floors - 1) * FLOOR;
-export const floorsOf = (id) => 2 + (hash(id) % 3);
+const MAX_FLOORS = 6; // lotes vão de 2 a 6 andares
 
 // Marcos que já existiam em 1930 e ainda existem: contorno do OpenStreetMap, volume e alturas desenhados.
 const LANDMARKS = [
-  { osm: "osm-way-191607150", height: heightOf(12), style: "martinelli", note: "Em 1930 tinha 12 andares; chegou a 30 em 1934" },
-  { osm: "osm-way-329385698", height: 50, style: "civic" },
+  { osm: "osm-way-191607150", height: heightOf(12), style: "martinelli", bands: 3, extra: "martinelli",
+    note: "Inaugurado em 1929 com 12 andares, ainda em obras; chegou a 30 em 1934" },
+  { osm: "osm-way-329385698", height: 45, style: "civic", bands: 4, extra: "sampaio" },
   { osm: "osm-way-425456141", height: 33, style: "civic" },
   { osm: "osm-way-425456078", height: 16, style: "civic" },
-  { osm: "osm-way-46927931", height: 21, style: "tower" },
+  { osm: "osm-way-46927931", height: 21, style: "tower", extra: "teatro" },
   { osm: "osm-way-75531452", height: 21, style: "civic" },
   { osm: "osm-way-75531453", height: 20, style: "civic" },
-  { osm: "osm-way-8093737", name: "Catedral da Sé (em obras)", height: 17, style: "works", roof: null },
+  { osm: "osm-way-8093737", name: "Catedral da Sé (em obras)", height: 17, style: "works", roof: null, extra: "se" },
   { osm: "osm-way-1583300166", name: "Basílica de São Bento", height: 18, style: "church", roof: "tiles", towers: 2, front: [-46.6342, -23.5441] },
   { osm: "osm-way-339950877", name: "Convento e igreja de São Francisco", height: 13, style: "church", roof: "tiles", towers: 1, front: [-46.6372, -23.5497] },
   { osm: "osm-way-425456193", height: 12, style: "church", roof: "tiles", towers: 1, front: [-46.6367, -23.5477] },
@@ -38,7 +39,7 @@ const inside = ([x, y], ring) => ring.reduce((hit, [ax, ay], i) => {
 }, false);
 
 /** Junta o casario do SARA e os marcos numa coleção só, usada para desenhar e para o toque. */
-export function prepare1930(sara, elements) {
+export function prepare1930(sara, elements, areas) {
   const landmarks = LANDMARKS.map((mark) => {
     const found = elements.features.find((f) => f.properties.id === mark.osm);
     if (!found) return null;
@@ -47,17 +48,25 @@ export function prepare1930(sara, elements) {
       footprint_seal: "Inferido", height_seal: "Típico",
       source: "Contorno atual do OpenStreetMap (ODbL); volume, fachada e altura desenhados" } };
   }).filter(Boolean);
+  for (const area of areas.features.filter((f) => f.properties.kind === "palacete")) {
+    const mark = { height: 20, style: "palace" };
+    landmarks.push({ type: "Feature", geometry: area.geometry, mark, properties: {
+      name: area.properties.name, height: mark.height, footprint_seal: "Inferido", height_seal: "Típico",
+      note: "Demolido. Volume, cúpulas e telhado desenhados a partir de fotos de época",
+      source: "Contorno traçado sobre o mapa SARA 1930 (CC BY-SA 4.0)" } });
+  }
+  const open = [...landmarks, ...areas.features.filter((f) => f.properties.kind !== "palacete")];
   const blocks = sara.features.filter((f) => {
     const ring = f.geometry.coordinates[0].slice(1);
     const centre = [0, 1].map((k) => ring.reduce((sum, p) => sum + p[k], 0) / ring.length);
-    return !landmarks.some((l) => inside(centre, l.geometry.coordinates[0]));
+    return !open.some((o) => inside(centre, o.geometry.coordinates[0]));
   });
   for (const f of blocks) {
     const p = f.properties;
-    p.floors = p.hand ? 3 : floorsOf(p.id);
-    p.height = heightOf(p.floors);
+    p.height = heightOf(p.hand ? 3 : MAX_FLOORS); // altura só para o toque: o desenho varia lote a lote
+    if (!p.hand) p.heights = `2 a ${MAX_FLOORS} andares, sorteados lote a lote`;
   }
-  return { blocks, landmarks, collection: { type: "FeatureCollection", features: [...blocks, ...landmarks] } };
+  return { blocks, landmarks, areas, collection: { type: "FeatureCollection", features: [...blocks, ...landmarks] } };
 }
 
 function paint(width, height, draw) {
@@ -236,12 +245,38 @@ function materials() {
     upper: UPPER.map((s) => lambert(upperTexture(s))),
     shop: SHOPS.map((s) => lambert(shopTexture(s))),
     rooftops: lambert(ROOFTOPS),
+    roof: ["#a65a3c", "#94503a", "#b8714b", "#7f4a38"].map((c) => lambert(tiles(c))),
     plain: lambert(PLAIN),
     cornice: lambert(CORNICE),
     stone: lambert(STONE),
     civic: lambert(stoneWindow("#d9c9a4", false)),
     church: lambert(stoneWindow("#cdbf9f", true)),
-    martinelli: lambert(stoneWindow("#d8a594", false)),
+    martinelli: lambert(stoneWindow("#d98f7c", false)),
+    palace: lambert(stoneWindow("#e8d3a0", true)),
+    side: lambert(paint(64, 64, (g) => plaster(g, 64, 64, "#c9b592"))),
+    slate: lambert(tiles("#545b66")),
+    metal: lambert(tiles("#8b8f8c")),
+    terrace: lambert(paint(64, 64, (g) => plaster(g, 64, 64, "#b3a894"))),
+    sidewalk: lambert(paint(64, 64, (g) => {
+      plaster(g, 64, 64, "#d6ccb8");
+      g.fillStyle = "rgba(80,65,45,.25)";
+      for (let x = 0; x < 64; x += 16) { g.fillRect(x, 0, 1, 64); g.fillRect(0, x, 64, 1); }
+    })),
+    awning: ["#8c3b2e", "#2f5c49", "#b08a3a"].map((color) => lambert(paint(64, 32, (g) => {
+      plaster(g, 64, 32, color);
+      g.fillStyle = "rgba(255,245,220,.55)";
+      for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 8, 32);
+    }))),
+    rail: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.5, map: paint(64, 32, (g) => {
+      g.fillStyle = "#2b2824";
+      g.fillRect(0, 0, 64, 4);
+      g.fillRect(0, 28, 64, 4);
+      for (let x = 2; x < 64; x += 8) g.fillRect(x, 0, 2, 32);
+    }) }),
+    wood: new THREE.MeshLambertMaterial({ color: "#6d4a2b" }),
+    copper: new THREE.MeshLambertMaterial({ color: "#6fa08c" }),
+    trunk: new THREE.MeshLambertMaterial({ color: "#6b5236" }),
+    leaves: ["#4f6b33", "#617d3c", "#3f5a2e"].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true })),
     tower: lambert(stoneWindow("#e4d6b8", true)),
     lead: lambert(tiles("#6f7778")),
     tiles: lambert(tiles("#a65a3c")),
@@ -263,14 +298,25 @@ class Batch {
   push(material, positions, uvs) {
     if (!this.parts.has(material)) this.parts.set(material, { p: [], u: [] });
     const part = this.parts.get(material);
-    part.p.push(...positions);
-    part.u.push(...uvs);
+    for (const value of positions) part.p.push(value);
+    for (const value of uvs) part.u.push(value);
+  }
+  // quadrilátero a-b-c-d (cada um [x,y,z]); u x v repetições da textura
+  quad(material, a, b, c, d, u = 1, v = 1) {
+    this.push(material, [...a, ...b, ...c, ...a, ...c, ...d], [0, 0, u, 0, u, v, 0, 0, u, v, 0, v]);
+  }
+  tri(material, a, b, c, u = 1) {
+    this.push(material, [...a, ...b, ...c], [0, 0, u, 0, u / 2, 1]);
   }
   // parede vertical entre a e b, de z0 a z1; u em vãos, v em andares
   wall(material, a, b, z0, z1, u, v) {
-    this.push(material,
-      [a[0], a[1], z0, b[0], b[1], z0, b[0], b[1], z1, a[0], a[1], z0, b[0], b[1], z1, a[0], a[1], z1],
-      [0, 0, u, 0, u, v, 0, 0, u, v, 0, v]);
+    this.quad(material, [a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1], u, v);
+  }
+  // sólido pronto do three.js, com o eixo "para cima" virado para z
+  add(material, geometry, x, y, z) {
+    const solid = geometry.index ? geometry.toNonIndexed() : geometry;
+    solid.rotateX(Math.PI / 2).translate(x, y, z);
+    this.push(material, solid.attributes.position.array, solid.attributes.uv.array);
   }
   cap(material, ring, z, scale) {
     const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
@@ -307,82 +353,237 @@ function simplify(points, tolerance) {
 }
 
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const move = (p, direction, distance) => [p[0] + direction[0] * distance, p[1] + direction[1] * distance];
+const at = (p, z) => [p[0], p[1], z];
+const centreOf = (ring) => [0, 1].map((k) => ring.reduce((sum, p) => sum + p[k], 0) / ring.length);
+// ponto médio de a-b, para dentro: distância até a parede oposta da quadra
+function depthAt(ring, origin, inward, skip) {
+  let nearest = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    if (i === skip) continue;
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const e = [b[0] - a[0], b[1] - a[1]];
+    const den = inward[0] * e[1] - inward[1] * e[0];
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((a[0] - origin[0]) * e[1] - (a[1] - origin[1]) * e[0]) / den;
+    const u = ((a[0] - origin[0]) * inward[1] - (a[1] - origin[1]) * inward[0]) / den;
+    if (t > 0.05 && u >= 0 && u <= 1 && t < nearest) nearest = t;
+  }
+  return nearest;
+}
 
-// casario comum: térreo com lojas, andares com janelas, platibanda de altura variada e telhado
-function house(batch, m, ring, id, floors) {
+// saliência horizontal (cornija, laje de sacada) com a face da frente
+function ledge(batch, material, a, b, out, z, width, thick) {
+  const [p, q] = [move(a, out, width), move(b, out, width)];
+  batch.quad(material, at(a, z), at(b, z), at(q, z), at(p, z));
+  batch.wall(material, p, q, z - thick, z, 2, 1);
+}
+
+function box(batch, material, [x, y], size, z, height) {
+  batch.add(material, new THREE.BoxGeometry(size, height, size), x, y, z + height / 2);
+}
+
+// um lote: fachada para a rua, fundos, empenas, telhado próprio e detalhes
+function lot(batch, m, { a, b, inward, depth, bays, floors, seed }) {
+  const out = [-inward[0], -inward[1]];
+  const [a2, b2] = [move(a, inward, depth), move(b, inward, depth)];
   const top = heightOf(floors);
-  ring.forEach((a, i) => {
-    const b = ring[(i + 1) % ring.length];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (length < 2) {
-      batch.wall(m.plain, a, b, 0, top + 0.6, 1, 1);
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const style = (seed >>> 12) % m.upper.length;
+  const shop = (seed >>> 8) % m.shop.length;
+  const parapet = 0.5 + ((seed >>> 4) % 4) * 0.3;
+
+  batch.wall(m.shop[shop], a, b, 0, GROUND, bays, 1);
+  batch.wall(m.upper[style], a, b, GROUND, top, bays, floors - 1);
+  batch.wall(m.cornice, a, b, top, top + parapet, length / 2, 1);
+  ledge(batch, m.cornice, a, b, out, GROUND + 0.1, 0.25, 0.3);
+  ledge(batch, m.cornice, a, b, out, top, 0.45, 0.35);
+  batch.wall(m.upper[style], b2, a2, 0, top, bays, floors); // fundos
+  batch.wall(m.side, a, a2, 0, top, depth / 4, top / 4);    // empenas
+  batch.wall(m.side, b2, b, 0, top, depth / 4, top / 4);
+
+  if (UPPER[style].balcony)
+    for (let k = 1; k < floors; k++) {
+      const z = GROUND + (k - 1) * FLOOR + 0.25;
+      ledge(batch, m.cornice, a, b, out, z, 0.7, 0.15);
+      const [p, q] = [move(a, out, 0.68), move(b, out, 0.68)];
+      batch.wall(m.rail, p, q, z, z + 0.95, length, 1);
+    }
+  if (SHOPS[shop].awning && seed % 3) {
+    const [p, q] = [move(a, out, 1.4), move(b, out, 1.4)];
+    batch.quad(m.awning[(seed >>> 6) % m.awning.length], at(a, 3.45), at(b, 3.45), at(q, 2.7), at(p, 2.7), bays, 1);
+  }
+
+  const kind = (seed >>> 16) % 6;
+  if (kind === 5) { // laje com platibanda e um volume de caixa-d'água ou claraboia
+    batch.quad(m.terrace, at(a, top), at(b, top), at(b2, top), at(a2, top), length / 4, depth / 4);
+    box(batch, m.side, lerp(lerp(a, b2, 0.55), lerp(b, a2, 0.55), 0.5), Math.min(2.2, depth / 3), top, 1.6);
+    return;
+  }
+  const roof = kind === 4 ? m.metal : m.roof[(seed >>> 19) % m.roof.length];
+  const rise = Math.min(3, depth * 0.3);
+  const [r1, r2] = [move(a, inward, depth / 2), move(b, inward, depth / 2)];
+  batch.quad(roof, at(a, top), at(b, top), at(r2, top + rise), at(r1, top + rise), length / 4, depth / 7);
+  batch.quad(roof, at(b2, top), at(a2, top), at(r1, top + rise), at(r2, top + rise), length / 4, depth / 7);
+  batch.tri(m.side, at(a2, top), at(a, top), at(r1, top + rise));
+  batch.tri(m.side, at(b, top), at(b2, top), at(r2, top + rise));
+  if ((seed >>> 22) % 3 === 0) box(batch, m.side, lerp(r1, r2, 0.25), 0.8, top + rise * 0.5, rise * 0.5 + 1);
+}
+
+// quadra do casario: calçada em volta, lotes de alturas diferentes e quintais mais baixos no miolo
+function house(batch, m, ring, id, fixed) {
+  ring.forEach((start, i) => {
+    const end = ring[(i + 1) % ring.length];
+    const c = ring[(i + 2) % ring.length];
+    const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const inward = [(start[1] - end[1]) / length, (end[0] - start[0]) / length]; // anel anti-horário: dentro fica à esquerda
+    const out = [-inward[0], -inward[1]];
+    // fachada um pouco recuada do contorno; a calçada vai para a frente dela
+    const [a, b] = [move(start, inward, 0.5), move(end, inward, 0.5)];
+    const [p, q] = [move(a, out, 1.9), move(b, out, 1.9)];
+    batch.quad(m.sidewalk, at(a, 0.15), at(b, 0.15), at(q, 0.15), at(p, 0.15), length / 3, 1);
+    const next = Math.hypot(c[0] - end[0], c[1] - end[1]);
+    if (next) batch.tri(m.sidewalk, at(b, 0.15), at(q, 0.15), at(move(b, [(c[1] - end[1]) / next, (end[0] - c[0]) / next], 1.9), 0.15));
+    if (length < 2.5) {
+      batch.wall(m.side, a, b, 0, heightOf(2), 1, 2);
       return;
     }
     const bays = Math.max(1, Math.round(length / BAY));
-    // cada trecho de 2 a 4 vãos é uma fachada diferente, como lotes vizinhos
+    // cada trecho de 2 a 4 vãos é um lote diferente
     for (let done = 0, part = 0; done < bays; part++) {
-      const n = hash(`${id}:${i}:${part}`);
-      const count = Math.min(bays - done, 2 + (n % 3));
-      const p = lerp(a, b, done / bays);
-      const q = lerp(a, b, (done + count) / bays);
-      const parapet = 0.5 + ((n >>> 4) % 4) * 0.35;
-      batch.wall(m.shop[(n >>> 8) % m.shop.length], p, q, 0, GROUND, count, 1);
-      batch.wall(m.upper[(n >>> 12) % m.upper.length], p, q, GROUND, top, count, floors - 1);
-      batch.wall(m.cornice, p, q, top, top + parapet, (length * count) / bays / 2, 1);
+      const seed = hash(`${id}:${i}:${part}`);
+      const count = Math.min(bays - done, 2 + (seed % 3));
+      const from = lerp(a, b, done / bays);
+      const to = lerp(a, b, (done + count) / bays);
+      const room = depthAt(ring, lerp(from, to, 0.5), inward, i);
+      const depth = Math.max(1.5, Math.min(12, (room - 0.5) * 0.48));
+      const floors = fixed ?? (seed % 13 === 0 ? MAX_FLOORS : 2 + ((seed >>> 2) % 4));
+      lot(batch, m, { a: from, b: to, inward, depth, bays: count, floors, seed });
       done += count;
     }
   });
-  batch.cap(m.rooftops, ring, top + 0.35, 48);
+  batch.cap(m.rooftops, ring, GROUND + FLOOR - 0.3, 40);
 }
 
-// volume de um marco: paredes de um só estilo, coroamento e cobertura (roof: null = obra sem telhado)
-function block(batch, m, ring, { height, style, roof = "lead" }) {
+// volume de um marco: paredes de um só estilo, cornijas e cobertura (roof: null = obra sem telhado)
+function block(batch, m, ring, { base = 0, height, style, roof = "lead", bands = 0 }) {
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (length < 1.5) batch.wall(m.plain, a, b, 0, height, 1, 1);
+    const out = [(b[1] - a[1]) / length, (a[0] - b[0]) / length];
+    const bays = Math.max(1, Math.round(length / BAY));
+    if (length < 1.5) batch.wall(m.plain, a, b, base, height, 1, 1);
     else {
-      batch.wall(m.stone, a, b, 0, GROUND, Math.max(1, Math.round(length / 6)), 1);
-      batch.wall(m[style], a, b, GROUND, height, Math.max(1, Math.round(length / BAY)),
-        Math.max(1, Math.round((height - GROUND) / FLOOR)));
+      const start = base || GROUND;
+      if (!base) batch.wall(m.stone, a, b, 0, GROUND, Math.max(1, Math.round(length / 6)), 1);
+      batch.wall(m[style], a, b, start, height, bays, Math.max(1, Math.round((height - start) / FLOOR)));
+      if (roof !== null && length > 3) {
+        ledge(batch, m.cornice, a, b, out, height, 0.7, 0.6);
+        if (!base) ledge(batch, m.cornice, a, b, out, GROUND, 0.4, 0.4);
+        for (let z = GROUND + bands * FLOOR; bands && z < height - 2; z += bands * FLOOR) ledge(batch, m.cornice, a, b, out, z, 0.4, 0.35);
+      }
     }
     if (roof !== null) batch.wall(m.cornice, a, b, height, height + 1, length / 2, 1);
   });
   if (roof !== null) batch.cap(m[roof], ring, height + 0.4, 4);
 }
 
+function pyramid(batch, material, [cx, cy], half, z0, z1) {
+  const c = [[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]];
+  c.forEach((a, i) => batch.tri(material, at(a, z0), at(c[(i + 1) % 4], z0), [cx, cy, z1], 2));
+}
+
+function dome(batch, m, [x, y], radius, z, drum, material) {
+  batch.add(m.stone, new THREE.CylinderGeometry(radius, radius, drum, 16, 1, true), x, y, z + drum / 2);
+  batch.add(material, new THREE.SphereGeometry(radius * 1.05, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), x, y, z + drum);
+  batch.add(material, new THREE.ConeGeometry(radius * 0.14, radius * 0.7, 8), x, y, z + drum + radius * 1.3);
+}
+
+// guindaste de madeira das obras
+function crane(batch, m, centre, z) {
+  box(batch, m.wood, centre, 0.7, z, 9);
+  const beam = new THREE.BoxGeometry(11, 0.5, 0.5);
+  batch.add(m.wood, beam, centre[0] + 3, centre[1], z + 9);
+}
+
 // torres nos cantos da fachada voltada para "front"
-function towers(batch, m, ring, front, count, height) {
-  const centre = [0, 1].map((k) => ring.reduce((sum, p) => sum + p[k], 0) / ring.length);
+function towers(batch, m, ring, front, count, height, works) {
+  const centre = centreOf(ring);
   const length = Math.hypot(front[0] - centre[0], front[1] - centre[1]);
   const d = [(front[0] - centre[0]) / length, (front[1] - centre[1]) / length];
   const side = [-d[1], d[0]];
   const along = (p, axis) => (p[0] - centre[0]) * axis[0] + (p[1] - centre[1]) * axis[1];
-  const half = 2.6;
+  const half = works ? 4 : 2.6;
   const deep = Math.max(...ring.map((p) => along(p, d))) - half;
   const sides = ring.map((p) => along(p, side));
   const offsets = count === 2 ? [Math.min(...sides) + half, Math.max(...sides) - half] : [Math.max(...sides) - half];
   for (const s of offsets) {
     const c = [centre[0] + d[0] * deep + side[0] * s, centre[1] + d[1] * deep + side[1] * s];
     const square = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [c[0] + i * half, c[1] + j * half]);
-    block(batch, m, square, { height: height + 11, style: "tower", roof: "lead" });
-    pyramid(batch, m.lead, c, half + 0.3, height + 12, height + 19);
+    block(batch, m, square.reverse(), { height: height + (works ? 7 : 11), style: works ? "works" : "tower", roof: works ? null : "lead" });
+    if (!works) pyramid(batch, m.lead, c, half + 0.3, height + 12, height + 19);
   }
 }
 
-function pyramid(batch, material, [cx, cy], half, z0, z1) {
-  const c = [[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]];
-  c.forEach((a, i) => {
-    const b = c[(i + 1) % 4];
-    batch.push(material, [a[0], a[1], z0, b[0], b[1], z0, cx, cy, z1], [0, 0, 2, 0, 1, 2]);
-  });
+// o que distingue cada marco além do volume básico
+function features(batch, m, ring, mark, local) {
+  const centre = centreOf(ring);
+  const shrink = (factor) => ring.map((p) => lerp(centre, p, factor));
+  if (mark.extra === "teatro") {
+    const front = local([-46.6381, -23.5455]);
+    const length = Math.hypot(front[0] - centre[0], front[1] - centre[1]);
+    const d = [(front[0] - centre[0]) / length, (front[1] - centre[1]) / length];
+    dome(batch, m, move(centre, d, 9), 9, mark.height + 0.4, 4, m.copper);
+    block(batch, m, shrink(0.45).map((p) => move(p, d, -12)), { base: mark.height, height: mark.height + 9, style: "civic", roof: "slate" });
+  } else if (mark.extra === "sampaio") {
+    block(batch, m, shrink(0.6), { base: mark.height, height: mark.height + 5, style: "civic", roof: "slate" });
+  } else if (mark.extra === "martinelli") {
+    block(batch, m, shrink(0.82), { base: mark.height, height: mark.height + 4, style: "works", roof: null });
+    crane(batch, m, centre, mark.height + 4);
+  } else if (mark.extra === "se") {
+    for (const factor of [0.72, 0.45]) block(batch, m, shrink(factor), { base: 0.2, height: 9 + factor * 8, style: "works", roof: null });
+    towers(batch, m, ring, local([-46.6343, -23.5496]), 2, mark.height, true);
+    crane(batch, m, centre, mark.height);
+  } else if (mark.style === "palace") {
+    // mansarda de ardósia e cúpulas nos quatro cantos
+    const inner = shrink(0.72);
+    ring.forEach((a, i) => {
+      const j = (i + 1) % ring.length;
+      batch.quad(m.slate, at(a, mark.height + 1), at(ring[j], mark.height + 1), at(inner[j], mark.height + 6), at(inner[i], mark.height + 6), 6, 1);
+    });
+    batch.cap(m.slate, inner, mark.height + 6, 4);
+    for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+      const corner = ring.reduce((best, p) => (p[0] * sx + p[1] * sy > best[0] * sx + best[1] * sy ? p : best));
+      dome(batch, m, lerp(corner, centre, 0.16), 3.2, mark.height + 1, 5, m.slate);
+    }
+  }
+}
+
+// árvores e palmeiras nos parques, em posições estáveis
+function trees(batch, m, ring) {
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+  for (let x = Math.min(...xs); x < Math.max(...xs); x += 7.5)
+    for (let y = Math.min(...ys); y < Math.max(...ys); y += 7.5) {
+      const n = hash(`${Math.round(x)}:${Math.round(y)}`);
+      const p = [x + ((n % 50) / 10 - 2.5), y + (((n >>> 8) % 50) / 10 - 2.5)];
+      if (!inside(p, ring) || n % 7 === 0) continue;
+      const leaves = m.leaves[(n >>> 16) % m.leaves.length];
+      if (n % 9 === 1) { // palmeira
+        batch.add(m.trunk, new THREE.CylinderGeometry(0.22, 0.3, 9, 5), p[0], p[1], 4.5);
+        batch.add(leaves, new THREE.ConeGeometry(2.6, 1.4, 7), p[0], p[1], 9.4);
+      } else {
+        const size = 1.6 + ((n >>> 20) % 10) / 9;
+        batch.add(m.trunk, new THREE.CylinderGeometry(0.2, 0.28, 2.6, 5), p[0], p[1], 1.3);
+        batch.add(leaves, new THREE.IcosahedronGeometry(size, 0), p[0], p[1], 2.4 + size);
+      }
+    }
 }
 
 /**
  * Cria a camada 3D a partir do resultado de prepare1930.
  * Devolve { setVisible(bool) }.
  */
-export function createCity(map, { blocks, landmarks }) {
+export function createCity(map, { blocks, landmarks, areas }) {
   const origin = [-46.6345, -23.5475];
   const merc = maplibregl.MercatorCoordinate.fromLngLat(origin, 0);
   const scale = merc.meterInMercatorCoordinateUnits();
@@ -399,16 +600,17 @@ export function createCity(map, { blocks, landmarks }) {
   const m = materials();
   const batch = new Batch();
   for (const f of blocks) {
-    const id = f.properties.id;
     const ring = ringOf(f.geometry.coordinates[0]);
     const straight = simplify([...ring, ring[0]], 1.6).slice(0, -1);
-    house(batch, m, straight.length >= 3 ? straight : ring, id, f.properties.floors);
+    house(batch, m, straight.length >= 3 ? straight : ring, f.properties.id, f.properties.hand ? 3 : undefined);
   }
   for (const { geometry, mark } of landmarks) {
     const ring = ringOf(geometry.coordinates[0]);
     block(batch, m, ring, mark);
     if (mark.towers) towers(batch, m, ring, local(mark.front), mark.towers, mark.height);
+    features(batch, m, ring, mark, local);
   }
+  for (const f of areas.features) if (f.properties.kind === "parque") trees(batch, m, ringOf(f.geometry.coordinates[0]));
 
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight("#fff6e4", "#9a7f62", 2.1));
@@ -433,5 +635,13 @@ export function createCity(map, { blocks, landmarks }) {
     },
   });
 
-  return { setVisible: (on) => map.setLayoutProperty("cidade3d", "visibility", on ? "visible" : "none") };
+  const all = [...batch.parts.keys()];
+  return {
+    setVisible: (on) => map.setLayoutProperty("cidade3d", "visibility", on ? "visible" : "none"),
+    setOpacity(value) { // para comparar com hoje
+      for (const material of all) Object.assign(material, { transparent: value < 1, opacity: value });
+      map.triggerRepaint();
+    },
+    triangles: [...batch.parts.values()].reduce((sum, part) => sum + part.p.length / 9, 0),
+  };
 }

@@ -45,6 +45,15 @@ dl { margin:8px 0; }
 .pin { width:44px; height:44px; padding:0; border:3px solid #fff; border-radius:50%; overflow:hidden; box-shadow:0 3px 10px rgb(0 0 0 / .35); background:#fff; }
 .pin img { width:100%; height:100%; object-fit:cover; display:block; }
 button.pin { transition:none; } /* o MapLibre posiciona o marcador com transform */
+.slider { display:flex; gap:8px; align-items:center; font-size:13px; font-weight:600; min-height:36px; }
+.slider input { flex:1; accent-color:var(--accent); }
+.swatch { width:12px; height:12px; border-radius:50%; background:var(--c); flex:none; }
+.swatch.line { width:18px; height:4px; border-radius:2px; }
+.action { border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:99px; padding:6px 14px; min-height:36px; }
+/* vendo do ponto do fotógrafo: sobra a foto, pequena, ao lado da cena */
+body.looking #panel, body.looking .pin { display:none; }
+body.looking #card { top:14px; bottom:auto; width:240px; }
+body.looking #card dt, body.looking #card dd:not(:first-of-type), body.looking #card figcaption { display:none; }
 #card h2 { margin:0 32px 8px 0; font:600 20px/1.2 var(--serif); }
 #card dt { margin-top:10px; font-size:12px; color:var(--muted); }
 #card dd { margin:2px 0 0; }
@@ -79,6 +88,8 @@ h1.long { font-size:28px; line-height:1.1; }
   #card { left:8px; right:8px; bottom:112px; width:auto; max-height:60%; }
   #card-figure img { height:auto; max-height:30vh; }
   .pin { width:38px; height:38px; }
+  body.looking #card { left:auto; right:8px; top:8px; width:170px; padding:10px; }
+  body.looking #card h2 { font-size:14px; }
 }
 @media (prefers-reduced-motion:reduce) {
   * { transition:none !important; }

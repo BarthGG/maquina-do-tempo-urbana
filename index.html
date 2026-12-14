@@ -9,7 +9,7 @@
 <link rel="icon" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div id="map" aria-label="Mapa do Triângulo Histórico de São Paulo"></div>
@@ -24,7 +24,11 @@
   <figure id="photo" hidden></figure>
   <section id="extra-1930" hidden aria-label="Lugares de 1930">
     <div id="places"></div>
-    <label class="check"><input type="checkbox" id="toggle-data" checked> Mostrar bondes (tracejado) e endereços (pontos)</label>
+    <label class="slider" for="compare"><span>1930</span><input type="range" id="compare" min="0" max="100" value="0" aria-label="Comparar 1930 com hoje"><span>Hoje</span></label>
+    <details>
+      <summary>Legenda dos pontos e linhas</summary>
+      <div id="data-legend"></div>
+    </details>
   </section>
   <details id="gaps">
     <summary>O que não sabemos</summary>
@@ -55,6 +59,6 @@
 </nav>
 
 <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

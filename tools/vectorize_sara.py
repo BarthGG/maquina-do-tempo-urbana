@@ -91,12 +91,16 @@ def simplify(pts, eps):
         return [pts[0], pts[-1]]
     return simplify(pts[:i + 1], eps)[:-1] + simplify(pts[i:], eps)
 
-def ring_of(comp, eps=6.0):
+def ring_of(comp, eps=9.0):
     r = outline(comp)
     far = max(range(len(r)), key=lambda k: math.dist(r[0], r[k]))
     return simplify(r[:far + 1], eps)[:-1] + simplify(r[far:] + r[:1], eps)  # fechado
 
-STREET_M = 6  # largura recortada ao longo de cada eixo de rua (Pauliceia, CC BY-SA 4.0)
+# largura aberta ao longo de cada eixo de rua (Pauliceia, CC BY-SA 4.0), em metros; um pouco maior que a real,
+# para as ruas continuarem legíveis vistas de cima
+STREET_M, WIDE_M = 10, 18
+WIDE = ("Avenida", "Largo", "Praça", "Parque")
+LOTS_PX = 15  # fecha as divisas de lote (~4 m) para cada quadra virar um só volume
 
 def snap(a, b, brown, reach, half):
     """Desloca o trecho a-b (pixels) para onde há menos quadra edificada; None se não houver rua ali."""
@@ -126,20 +130,24 @@ def cut_streets(mask_img, brown, bbox, mpp):
     w, h = mask_img.size
     path = pathlib.Path(__file__).resolve().parent.parent / "data/pauliceia-ruas-1930.geojson"
     draw = ImageDraw.Draw(mask_img)
-    reach, half = round(7 / mpp), round(STREET_M / 2 / mpp)
-    cut = skipped = 0
+    reach, half = round(7 / mpp), round(6 / 2 / mpp)
+    cut = guessed = 0
     for f in json.loads(path.read_text(encoding="utf-8"))["features"]:
         g = f["geometry"]
+        width = WIDE_M if str(f["properties"].get("name") or "").startswith(WIDE) else STREET_M
         for line in g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]:
             pts = [((x - x1) / (x2 - x1) * w, (y2 - y) / (y2 - y1) * h) for x, y in (to_merc(*c[:2]) for c in line)]
             for a, b in zip(pts, pts[1:]):
                 moved = snap(a, b, brown, reach, half)
-                if moved is None:
-                    skipped += 1
-                    continue
+                if moved is None:  # rótulo ou mancha escondem a via: vale o eixo do Pauliceia
+                    moved = [a, b]
+                    guessed += 1
                 cut += 1
-                draw.line(moved, fill=0, width=round(STREET_M / mpp))
-    print(cut, "trechos de rua recortados;", skipped, "sem rua visível no SARA")
+                draw.line(moved, fill=0, width=round(width / mpp))
+                for x, y in moved:  # pontas arredondadas, sem dentes nas esquinas
+                    r = width / mpp / 2
+                    draw.ellipse((x - r, y - r, x + r, y + r), fill=0)
+    print(cut, "trechos de rua abertos;", guessed, "sem ajuste ao SARA")
     return mask_img
 
 def px_to_lonlat(px, py, bbox, size):
@@ -193,14 +201,15 @@ def main():
     brown = (r > 90) & (r < 205) & (r - b > 35) & (r - g > 15)  # quadra edificada; rua e praça são claras
     m = Image.fromarray((brown * 255).astype(np.uint8))
     m = m.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))  # remove ruído e pontes < ~2 m
+    m = m.filter(ImageFilter.MaxFilter(LOTS_PX)).filter(ImageFilter.MinFilter(LOTS_PX))
     mpp = (x2 - x1) / w * math.cos(math.radians(BBOX[1]))  # metros reais por pixel
     m = cut_streets(m, g <= 135, BBOX, mpp)  # rua é clara (verde alto); quadra é escura
     mask = np.asarray(m) > 127
 
     feats = []
-    for comp in components(mask, int(40 / mpp ** 2)):  # ignora manchas < 40 m²
+    for comp in components(mask, int(150 / mpp ** 2)):  # ignora manchas < 150 m²
         ring = ring_of(comp)
-        if len(ring) < 4 or len(comp) < 0.6 * abs(area(ring[:-1])):  # rendilhado = ruído de praça/rótulo
+        if len(ring) < 4 or len(comp) < 0.4 * abs(area(ring[:-1])):  # rendilhado = ruído de praça/rótulo
             continue
         coords = [px_to_lonlat(px, py, BBOX, (w, h)) for px, py in ring]
         if not in_hand_area(coords):
