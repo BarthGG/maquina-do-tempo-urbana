@@ -1,6 +1,6 @@
 // Cache para instalar e abrir sem internet. Arquivos do site: rede primeiro, para nunca servir versão velha.
 // Os ladrilhos do OpenStreetMap não passam por aqui (a política de uso deles não permite guardá-los para offline).
-const CACHE = "odyssey-v19";
+const CACHE = "odyssey-v20";
 const LIB = "https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl";
 const THREE = "https://unpkg.com/three@0.169.0/build/three.module.min.js";
 const FOTOS = ["sao-bento", "rua-xv", "libero", "anhangabau", "prates", "martinelli", "sampaio", "teatro", "se-1915", "se-1932"];

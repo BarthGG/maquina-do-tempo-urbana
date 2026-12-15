@@ -161,6 +161,38 @@ const sky = () => new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THRE
     }`,
 }));
 
+// sólido de revolução livre: anéis elípticos [rx, ry] ao longo de uma linha de pontos, com as pontas fechadas.
+// Serve para corpo, pescoço, pernas e braços, sempre mais naturais que cilindros.
+function loft(points, radii, sides = 10) {
+  const line = points.map((p) => new THREE.Vector3(...p)), position = [], uv = [], index = [];
+  line.forEach((p, i) => {
+    const t = line[Math.min(i + 1, line.length - 1)].clone().sub(line[Math.max(i - 1, 0)]).normalize();
+    const up = Math.abs(t.z) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+    const n = up.cross(t).normalize(), b = t.clone().cross(n), [rx, ry] = radii[i];
+    for (let j = 0; j <= sides; j++) {
+      const a = (j / sides) * Math.PI * 2;
+      position.push(p.x + n.x * Math.cos(a) * rx + b.x * Math.sin(a) * ry, p.y + n.y * Math.cos(a) * rx + b.y * Math.sin(a) * ry, p.z + n.z * Math.cos(a) * rx + b.z * Math.sin(a) * ry);
+      uv.push(j / sides, i / (line.length - 1));
+    }
+  });
+  const ring = sides + 1;
+  for (let i = 0; i < line.length - 1; i++)
+    for (let j = 0; j < sides; j++) {
+      const a = i * ring + j, d = a + ring;
+      index.push(a, a + 1, d, a + 1, d + 1, d);
+    }
+  for (const [i, flip] of [[0, true], [line.length - 1, false]]) { // tampas
+    const centre = position.length / 3;
+    position.push(line[i].x, line[i].y, line[i].z);
+    uv.push(0.5, i ? 1 : 0);
+    for (let j = 0; j < sides; j++) index.push(centre, ...(flip ? [i * ring + j + 1, i * ring + j] : [i * ring + j, i * ring + j + 1]));
+  }
+  const shape = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)).setIndex(index);
+  shape.computeVertexNormals(); // devolve nada: por isso a forma fica numa variável
+  return shape;
+}
+
 // junta várias formas numa só, para cada parte do corpo ser uma malha
 function fuse(...shapes) {
   const flat = shapes.map((shape) => (shape.index ? shape.toNonIndexed() : shape));
@@ -180,10 +212,10 @@ function figureParts() {
   const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 14, 10).scale(sx, sy, sz).translate(x, y, z);
   return {
     // perna e braço nascem na junta (origem), para balançar
-    leg: fuse(rod(0.085, 0.066, 0.46, 0, 0, 0), rod(0.064, 0.048, 0.38, 0, 0, -0.44, -0.04), box(0.23, 0.095, 0.07, 0.055, 0, -0.825)),
-    arm: fuse(ball(0.058, 0, 0, 0), rod(0.055, 0.044, 0.31, 0, 0, 0), rod(0.043, 0.034, 0.29, 0, 0, -0.3, 0.28)),
-    hand: ball(0.036, 0.082, 0, -0.615, 1, 0.75, 1.35),
-    coat: lathe([[0, 0.74], [0.215, 0.74], [0.185, 0.92], [0.148, 1.05], [0.185, 1.24], [0.215, 1.38], [0.19, 1.455], [0.07, 1.51], [0, 1.51]]),
+    leg: fuse(loft([[0, 0, 0], [0.012, 0, -0.43], [-0.005, 0, -0.8]], [[0.088, 0.09], [0.062, 0.062], [0.046, 0.05]]), box(0.23, 0.095, 0.07, 0.055, 0, -0.825)),
+    arm: fuse(ball(0.058, 0, 0, 0), loft([[0, 0, 0], [0.012, 0, -0.28], [0.095, 0, -0.52]], [[0.054, 0.054], [0.042, 0.042], [0.034, 0.034]], 8)),
+    hand: ball(0.036, 0.104, 0, -0.575, 1, 0.75, 1.35),
+    coat: loft([[0, 0, 0.74], [0, 0, 0.92], [0, 0, 1.1], [0, 0, 1.3], [0, 0, 1.43], [0, 0, 1.51]], [[0.215, 0.15], [0.2, 0.14], [0.17, 0.125], [0.195, 0.135], [0.225, 0.125], [0.11, 0.09]], 14),
     skirt: lathe([[0, 0.34], [0.245, 0.34], [0.215, 0.6], [0.16, 0.9], [0.13, 1.06], [0, 1.06]], 0.82),
     head: fuse(rod(0.05, 0.055, 0.1, 0, 0, 1.6), ball(0.105, 0.005, 0, 1.655, 0.95, 0.88, 1.12), box(0.04, 0.026, 0.045, 0.105, 0, 1.645),
       ball(0.022, 0, 0.096, 1.65, 0.7, 0.5, 1.2), ball(0.022, 0, -0.096, 1.65, 0.7, 0.5, 1.2)),
@@ -506,6 +538,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
 
   // bonde aberto: bancos, passageiros, motorneiro, letreiro e a lança no fio
   const red = lambert("#8c2f23"), cream = lambert("#e3d8bd"), wood = lambert("#7a5330"), iron = lambert("#26231f"), gold = lambert("#c9a54a");
+  const headlamp = new THREE.MeshLambertMaterial({ color: "#fff1c4", emissive: "#fff1c4", emissiveIntensity: 0.5 });
   const board = sign("12  CENTRO", 0);
   const tram = (which) => {
     const group = new THREE.Group();
@@ -541,6 +574,10 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
       for (const y of [-1, 1]) part(iron, end * 4.82, y, 1.85, 0.06, 0.06, 0.95);
       for (const y of [-1.05, 1.05]) part(iron, end * 3.6, y, 0.83, 0.07, 0.07, 1.97);
       part(iron, end * 5.05, 0, 0.4, 0.12, 1.9, 0.28);                       // limpa-trilhos
+      part(gold, end * 4.91, 0, 1.4, 0.02, 2.1, 0.05);                       // filete dourado do painel
+      part(wood, end * 5.05, 0, 0.62, 0.5, 1.5, 0.05);                       // degrau
+      part(headlamp, end * 5.0, 0, 2.5, 0.14, 0.34, 0.22);                   // farol aceso
+      for (const y of [-0.5, 0.5]) part(gold, end * 4.9, y, 1.82, 0.04, 0.04, 0.9); // corrimões de latão
       solid(new THREE.SphereGeometry(0.13, 12, 8), lambert("#fff1c4"), group).position.set(end * 4.95, 0, 1.45);
       const plate = solid(new THREE.PlaneGeometry(1.5, 0.3), board, group);
       plate.rotation.set(Math.PI / 2, (end * Math.PI) / 2, 0);
@@ -548,7 +585,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     }
     rider(group, 0, 4.35, -0.25, 0.83, 0, true);                             // motorneiro
     part(iron, 4.68, -0.25, 1.6, 0.14, 0.18, 0.42);                          // controlador
-    part(cream, 0, 0, 2.8, 10.1, 2.4, 0.14);                                 // teto
+    solid(loft([[-5.05, 0, 2.86], [0, 0, 2.92], [5.05, 0, 2.86]], [[1.18, 0.07], [1.2, 0.09], [1.18, 0.07]], 16), cream, group); // teto abaulado
     part(cream, 0, 0, 2.94, 6.4, 1.35, 0.3);                                 // lanternim
     part(red, 0, 0, 3.24, 6.7, 1.5, 0.07);
     const pole = solid(new THREE.BoxGeometry(3.35, 0.07, 0.07), iron, group); // lança até o fio
@@ -581,18 +618,28 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     const group = new THREE.Group(), n = hash(`auto:${i}`), body = lambert(["#1f2a24", "#202020", "#6a2a22", "#cfc4a4", "#2f3d55"][n % 5]);
     piece(group, iron, [0, 0, 0.28], [3.6, 1.1, 0.2]);
     for (const x of [1.25, -1.25]) for (const y of [-0.72, 0.72]) {
-      wheel(group, iron, [x, y, 0.36], 0.36, 0.16);
-      piece(group, iron, [x, y * 1.02, 0.72], [0.8, 0.32, 0.06]);
+      solid(new THREE.TorusGeometry(0.29, 0.075, 8, 18).rotateX(Math.PI / 2), iron, group).position.set(x, y, 0.36);
+      solid(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 12).rotateX(Math.PI / 2), nickel, group).position.set(x, y, 0.36);
+      solid(loft([[x - 0.5, y * 1.04, 0.4], [x - 0.36, y * 1.04, 0.66], [x, y * 1.04, 0.77], [x + 0.36, y * 1.04, 0.66], [x + 0.5, y * 1.04, 0.4]],
+        [[0.16, 0.03], [0.16, 0.03], [0.16, 0.03], [0.16, 0.03], [0.16, 0.03]], 8), iron, group); // para-lama em arco
     }
-    piece(group, body, [-0.35, 0, 0.5], [1.9, 1.5, 0.62]);
-    piece(group, body, [1.05, 0, 0.58], [1.15, 0.72, 0.55]);
-    piece(group, body, [-1.45, 0, 0.6], [0.5, 1.2, 0.5]);
+    for (const [line, radii] of [ // carroceria, capô e porta-malas arredondados
+      [[[-1.3, 0, 0.82], [-0.35, 0, 0.82], [0.6, 0, 0.82]], [[0.74, 0.3], [0.76, 0.3], [0.74, 0.3]]],
+      [[[0.5, 0, 0.86], [1.05, 0, 0.86], [1.6, 0, 0.84]], [[0.38, 0.28], [0.36, 0.27], [0.3, 0.24]]],
+      [[[-1.9, 0, 0.85], [-1.45, 0, 0.85], [-1.2, 0, 0.84]], [[0.5, 0.26], [0.58, 0.28], [0.6, 0.28]]],
+    ]) solid(loft(line, radii, 12), body, group);
+    for (const y of [-0.77, 0.77]) { // frestas das portas e maçanetas
+      for (const x of [-0.95, -0.25]) piece(group, iron, [x, y, 0.58], [0.02, 0.02, 0.52]);
+      piece(group, nickel, [-0.3, y * 1.01, 0.88], [0.1, 0.02, 0.03]);
+    }
+    solid(new THREE.SphereGeometry(0.05, 8, 6), nickel, group).position.set(1.66, 0, 1.17); // tampa do radiador
     piece(group, nickel, [1.66, 0, 0.62], [0.06, 0.5, 0.5]);
     for (const y of [-0.85, 0.85]) piece(group, iron, [0, y, 0.5], [1.5, 0.28, 0.05]);
     for (const x of [1.82, -1.82]) piece(group, nickel, [x, 0, 0.42], [0.07, 1.4, 0.07]);
     for (const y of [-0.5, 0.5]) solid(new THREE.SphereGeometry(0.11, 10, 8), lamp, group).position.set(1.62, y, 0.92);
     for (const [x, y] of [[0.4, -0.72], [0.4, 0.72], [-1.15, -0.72], [-1.15, 0.72]]) piece(group, body, [x, y, 1.12], [0.06, 0.06, 0.6]);
-    piece(group, iron, [-0.4, 0, 1.72], [1.7, 1.6, 0.07]);
+    solid(loft([[-1.25, 0, 1.78], [-0.4, 0, 1.8], [0.5, 0, 1.78]], [[0.8, 0.04], [0.82, 0.05], [0.8, 0.04]], 12), iron, group); // capota
+    piece(group, iron, [0.55, 0, 1.7], [0.22, 1.4, 0.05]); // pala de sol
     piece(group, glassPane, [0.4, 0, 1.12], [0.04, 1.44, 0.6], 0.28);
     for (const y of [-0.74, 0.74]) piece(group, glassPane, [-0.4, y, 1.13], [1.4, 0.02, 0.58]);
     piece(group, leather, [-0.55, 0, 0.62], [0.45, 1.3, 0.3]);
@@ -608,23 +655,26 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   const wagon = (i) => { // carroça de carga puxada por um cavalo
     const group = new THREE.Group(), n = hash(`carroca:${i}`), legs = [];
     const coat = lambert(["#6b3f26", "#262221", "#8d8a84", "#8a4b26"][n % 4]), dark = lambert("#1f1b19"), spoke = lambert(["#7d5a2f", "#2c4a6a", "#7a2f28"][(n >>> 3) % 3]);
-    const horse = [
-      new THREE.CylinderGeometry(0.34, 0.32, 1.4, 12).rotateZ(Math.PI / 2).translate(2.7, 0, 1.2),
-      new THREE.SphereGeometry(0.36, 12, 10).scale(1, 0.9, 1.05).translate(3.35, 0, 1.25),
-      new THREE.SphereGeometry(0.36, 12, 10).scale(1, 0.9, 1.05).translate(2.05, 0, 1.25),
-      stick(0.14, 0.2, 0.85, [3.4, 0, 1.35], 0.6),
-      stick(0.09, 0.13, 0.55, [3.88, 0, 2.05], 2.3),
-      new THREE.ConeGeometry(0.04, 0.12, 6).rotateX(Math.PI / 2).translate(3.85, 0.07, 2.2),
-      new THREE.ConeGeometry(0.04, 0.12, 6).rotateX(Math.PI / 2).translate(3.85, -0.07, 2.2),
+    const hx = 2.7, at = (list) => list.map(([x, y, z]) => [x + hx, y, z]);
+    const horse = [ // corpo, pescoço e cabeça: anéis que afinam e engordam como um cavalo de verdade
+      loft(at([[-0.85, 0, 1.27], [-0.6, 0, 1.3], [-0.05, 0, 1.26], [0.5, 0, 1.28], [0.9, 0, 1.24]]), [[0.22, 0.28], [0.29, 0.34], [0.26, 0.32], [0.27, 0.38], [0.2, 0.3]], 12),
+      loft(at([[0.8, 0, 1.38], [1.0, 0, 1.72], [1.22, 0, 2.02], [1.34, 0, 2.14]]), [[0.17, 0.2], [0.13, 0.15], [0.1, 0.12], [0.09, 0.11]]),
+      loft(at([[1.3, 0, 2.14], [1.55, 0, 2.0], [1.76, 0, 1.84]]), [[0.085, 0.13], [0.075, 0.1], [0.045, 0.06]]),
+      new THREE.ConeGeometry(0.04, 0.13, 6).translate(hx + 1.3, 0.07, 2.3),
+      new THREE.ConeGeometry(0.04, 0.13, 6).translate(hx + 1.3, -0.07, 2.3),
     ];
     for (const shape of horse) solid(shape, coat, group);
-    solid(stick(0.05, 0.02, 0.7, [1.7, 0, 1.55], Math.PI + 0.25), dark, group); // rabo
-    solid(new THREE.BoxGeometry(0.06, 0.06, 0.7).translate(3.62, 0, 1.75).rotateY(0), dark, group); // crina
-    piece(group, dark, [3.4, 0, 1.0], [0.12, 0.5, 0.45]); // peitoral do arreio
-    const limb = fuse(hang(0.55, 0.1, 0.07), hang(0.5, 0.055, 0.045).translate(0, 0, -0.55), new THREE.BoxGeometry(0.14, 0.1, 0.08).translate(0.02, 0, -1.07));
-    for (const [x, y, phase] of [[3.3, 0.16, 0], [3.3, -0.16, Math.PI], [2.1, 0.16, Math.PI], [2.1, -0.16, 0]]) {
-      const leg = solid(limb, coat, group);
-      leg.position.set(x, y, 1.05);
+    solid(loft(at([[0.82, 0, 1.58], [1.0, 0, 1.9], [1.2, 0, 2.2]]), [[0.02, 0.07], [0.02, 0.07], [0.02, 0.05]]), dark, group); // crina
+    solid(loft(at([[-0.9, 0, 1.42], [-1.02, 0, 1.2], [-1.06, 0, 0.95], [-1.04, 0, 0.72]]), [[0.05, 0.05], [0.045, 0.05], [0.04, 0.045], [0.03, 0.04]]), dark, group); // rabo
+    piece(group, dark, [hx + 0.1, 0, 1.58], [0.55, 0.42, 0.07]); // manta do arreio
+    for (const y of [-0.28, 0.28]) piece(group, dark, [hx + 0.05, y, 0.92], [0.05, 0.04, 0.66]); // barrigueira
+    piece(group, dark, [hx + 0.88, 0, 1.0], [0.08, 0.5, 0.38]); // peitoral
+    const foreLeg = loft([[0, 0, 0], [0.02, 0, -0.42], [0, 0, -0.72], [0.02, 0, -0.92], [0.045, 0, -1.03]], [[0.095, 0.1], [0.06, 0.065], [0.042, 0.045], [0.05, 0.05], [0.055, 0.05]], 8);
+    const hindLeg = loft([[0, 0, 0], [0.03, 0, -0.3], [-0.09, 0, -0.62], [-0.05, 0, -0.86], [-0.02, 0, -1.03]], [[0.11, 0.13], [0.075, 0.085], [0.05, 0.055], [0.045, 0.045], [0.055, 0.05]], 8);
+    for (const [x, y, phase, shape, hoofX] of [[hx + 0.72, 0.15, 0, foreLeg, 0.05], [hx + 0.72, -0.15, Math.PI, foreLeg, 0.05], [hx - 0.62, 0.17, Math.PI, hindLeg, -0.01], [hx - 0.62, -0.17, 0, hindLeg, -0.01]]) {
+      const leg = solid(shape, coat, group);
+      leg.position.set(x, y, 1.08);
+      solid(new THREE.BoxGeometry(0.13, 0.1, 0.07).translate(hoofX, 0, -1.03), dark, leg); // casco acompanha a perna
       Object.assign(leg.userData, { live: true, phase });
       legs.push(leg);
     }
