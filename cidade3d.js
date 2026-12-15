@@ -1,7 +1,10 @@
 // Prédios de 1930 em 3D com textura (three.js sobre o MapLibre).
 // Tudo aqui é TÍPICO da época: fachadas, janelas, telhados e alturas foram desenhados, não copiados de cada prédio.
 // Só o contorno vem do mapa SARA (ou do OpenStreetMap, nos prédios que ainda existem).
-import * as THREE from "https://unpkg.com/three@0.169.0/build/three.module.min.js";
+import * as THREE from "three";
+
+/** Material padrão do app: PBR rugoso e não metálico (pedra, reboco, madeira, tecido). Peças brilhantes sobrescrevem. */
+export const std = (options) => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...options });
 
 const BAY = 3.5;      // largura de um vão (uma janela), em metros
 const GROUND = 4.2;   // pé-direito do térreo
@@ -18,8 +21,8 @@ const MAX_FLOORS = 6; // lotes vão de 2 a 6 andares
 
 // Marcos que já existiam em 1930 e ainda existem: contorno do OpenStreetMap, volume e alturas desenhados.
 const LANDMARKS = [
-  { osm: "osm-way-191607150", height: heightOf(12), style: "martinelli", bands: 3, extra: "martinelli",
-    note: "Inaugurado em 1929 com 12 andares, ainda em obras; chegou a 30 em 1934" },
+  { osm: "osm-way-191607150", height: heightOf(12), style: "martinelli", bands: 3, extra: "martinelli", heightSeal: "Especulativo",
+    note: "Inaugurado em 1929 com 12 andares, ainda em obras; chegou a 30 em 1934. Quantos tinha em 1930 não se sabe: a altura desenhada é hipótese" },
   { osm: "osm-way-329385698", height: 45.6, style: "civic", bands: 4, extra: "sampaio" },
   { osm: "osm-way-425456141", height: 33, style: "civic" },
   { osm: "osm-way-425456078", height: 16, style: "civic" },
@@ -45,7 +48,7 @@ export function prepare1930(sara, elements, areas) {
     if (!found) return null;
     return { type: "Feature", geometry: found.geometry, mark, properties: {
       name: mark.name ?? found.properties.name, height: mark.height, note: mark.note,
-      footprint_seal: "Inferido", height_seal: "Típico",
+      footprint_seal: "Inferido", height_seal: mark.heightSeal ?? "Típico",
       source: "Contorno atual do OpenStreetMap (ODbL); volume, fachada e altura desenhados" } };
   }).filter(Boolean);
   for (const area of areas.features.filter((f) => f.properties.kind === "palacete")) {
@@ -316,7 +319,7 @@ const BALUSTRADE = paint(64, 64, (g) => {
 
 export function materials(scale = 1) {
   resolution = scale;
-  const lambert = (map) => new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
+  const lambert = (map) => std({ map, side: THREE.DoubleSide });
   const set = {
     upper: UPPER.map((s) => lambert(upperTexture(s))),
     shop: SHOPS.map((s) => lambert(shopTexture(s))),
@@ -330,7 +333,7 @@ export function materials(scale = 1) {
     martinelli: lambert(stoneWindow("#d98f7c", false)),
     palace: lambert(ornate("#e8d3a0")),
     theatre: lambert(ornate("#dccaa0")),
-    balustrade: new THREE.MeshLambertMaterial({ map: BALUSTRADE, side: THREE.DoubleSide, alphaTest: 0.5 }),
+    balustrade: std({ map: BALUSTRADE, side: THREE.DoubleSide, alphaTest: 0.5 }),
     side: lambert(paint(64, 64, (g) => plaster(g, 64, 64, "#c9b592"))),
     slate: lambert(tiles("#545b66")),
     metal: lambert(tiles("#8b8f8c")),
@@ -345,25 +348,25 @@ export function materials(scale = 1) {
       g.fillStyle = "rgba(255,245,220,.55)";
       for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 8, 32);
     }))),
-    rail: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.5, map: paint(64, 32, (g) => {
+    rail: std({ side: THREE.DoubleSide, alphaTest: 0.5, map: paint(64, 32, (g) => {
       g.fillStyle = "#2b2824";
       g.fillRect(0, 0, 64, 4);
       g.fillRect(0, 28, 64, 4);
       for (let x = 2; x < 64; x += 8) g.fillRect(x, 0, 2, 32);
     }) }),
-    wood: new THREE.MeshLambertMaterial({ color: "#6d4a2b" }),
-    black: new THREE.MeshLambertMaterial({ color: "#23211f" }),
-    skin: new THREE.MeshLambertMaterial({ color: "#b98a68" }),
-    clothes: ["#2e2b2a", "#4a3b30", "#e8e0cf", "#5b6470", "#7a3b30", "#8d8471", "#3d4a3c", "#c9b08a"].map((color) => new THREE.MeshLambertMaterial({ color })),
-    coats: ["#2e2b2a", "#3b332d", "#4a4036", "#514c47", "#6a6055", "#cfc7b4"].map((color) => new THREE.MeshLambertMaterial({ color })),
-    tramBody: new THREE.MeshLambertMaterial({ color: "#8c2f23" }),
-    tramGlass: new THREE.MeshLambertMaterial({ color: "#d9cfa8" }),
-    tramRoof: new THREE.MeshLambertMaterial({ color: "#d8d0bd" }),
-    copper: new THREE.MeshLambertMaterial({ color: "#6fa08c" }),
-    trunk: new THREE.MeshLambertMaterial({ color: "#6b5236" }),
-    leaves: ["#4f6b33", "#617d3c", "#3f5a2e"].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true, side: THREE.DoubleSide })),
-    path: new THREE.MeshLambertMaterial({ color: "#d3c6a6", side: THREE.DoubleSide }),
-    bed: new THREE.MeshLambertMaterial({ color: "#7d9256", side: THREE.DoubleSide }),
+    wood: std({ color: "#6d4a2b" }),
+    black: std({ color: "#23211f" }),
+    skin: std({ color: "#b98a68" }),
+    clothes: ["#2e2b2a", "#4a3b30", "#e8e0cf", "#5b6470", "#7a3b30", "#8d8471", "#3d4a3c", "#c9b08a"].map((color) => std({ color })),
+    coats: ["#2e2b2a", "#3b332d", "#4a4036", "#514c47", "#6a6055", "#cfc7b4"].map((color) => std({ color })),
+    tramBody: std({ color: "#8c2f23" }),
+    tramGlass: std({ color: "#d9cfa8" }),
+    tramRoof: std({ color: "#d8d0bd" }),
+    copper: std({ color: "#6fa08c" }),
+    trunk: std({ color: "#6b5236" }),
+    leaves: ["#4f6b33", "#617d3c", "#3f5a2e"].map((color) => std({ color, flatShading: true, side: THREE.DoubleSide })),
+    path: std({ color: "#d3c6a6", side: THREE.DoubleSide }),
+    bed: std({ color: "#7d9256", side: THREE.DoubleSide }),
     tower: lambert(stoneWindow("#e4d6b8", true)),
     lead: lambert(tiles("#6f7778")),
     tiles: lambert(tiles("#a65a3c")),
@@ -953,7 +956,7 @@ export function createCity(map, { blocks, landmarks, areas }, { streets, rails, 
       renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
       if (location.search.includes("debug")) window.__odyssey = { renderer }; // só para as medidas de desempenho
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
     },
     render(_, args) {
       if (!renderer) return;

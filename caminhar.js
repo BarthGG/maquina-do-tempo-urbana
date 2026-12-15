@@ -1,8 +1,12 @@
 // Modo caminhar: a Rua 15 de Novembro na altura dos olhos, com céu, sombras, relevo, gente, bondes e som.
 // Só o traçado das quadras e da rua vem de mapas. Fachadas, pessoas, veículos, céu, letreiros e sons são TÍPICOS.
-import * as THREE from "https://unpkg.com/three@0.169.0/build/three.module.min.js";
+import * as THREE from "three";
 // mesma versão do import em app.js, senão o navegador carrega o módulo duas vezes
-import { Batch, materials, house, block, features, towers, ledge, paint, plaster, hash, heightOf } from "./cidade3d.js?v=34";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { std, Batch, materials, house, block, features, towers, ledge, paint, plaster, hash, heightOf } from "./cidade3d.js?v=36";
 
 const EYE = 1.68, SPEED = 2.2, REACH = 130;
 // 3 de maio, 14h30: sol a noroeste, 36° de altura (hemisfério sul)
@@ -123,7 +127,7 @@ const contact = paint(8, 64, (g) => {
 });
 for (const map of [stain, puddle, contact]) map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
 
-const sign = (word, i) => new THREE.MeshLambertMaterial({ map: paint(512, 96, (g) => {
+const sign = (word, i) => std({ map: paint(512, 96, (g) => {
   plaster(g, 512, 96, ["#2f3d34", "#4a2a22", "#23344a", "#e8ddc0"][i % 4]);
   g.strokeStyle = g.fillStyle = i % 4 === 3 ? "#4a2a22" : "#e9cf8a";
   g.lineWidth = 6;
@@ -134,8 +138,8 @@ const sign = (word, i) => new THREE.MeshLambertMaterial({ map: paint(512, 96, (g
   g.fillText(word, 256, 52, 470);
 }), side: THREE.DoubleSide });
 
-const sky = () => new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false,
+const sky = (forEnvironment = false, linear = forEnvironment) => new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false, defines: { ...(forEnvironment ? { ENV: 1 } : {}), ...(linear ? { LINEAR: 1 } : {}) },
   uniforms: { sun: { value: SUN }, haze: { value: new THREE.Color(HAZE).convertLinearToSRGB() }, time: { value: 0 } },
   vertexShader: `varying vec3 ray;
     void main() { ray = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -157,7 +161,13 @@ const sky = () => new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THRE
       }
       float s = max(dot(d, normalize(sun)), 0.0);
       color += vec3(1.0, 0.85, 0.55) * (pow(s, 900.0) * 1.2 + pow(s, 12.0) * 0.22);
+      #ifdef ENV
+      gl_FragColor = vec4(pow(max(color - vec3(1.0, 0.85, 0.55) * pow(s, 900.0) * 1.2, 0.0), vec3(2.2)), 1.0); // reflexo: céu linear, sem o disco do sol (a luz do sol já vem da lâmpada)
+      #elif defined(LINEAR)
+      gl_FragColor = vec4(pow(color, vec3(2.2)), 1.0); // o compositor aplica tom e sRGB no fim
+      #else
       gl_FragColor = vec4(color, 1.0);
+      #endif
     }`,
 }));
 
@@ -252,6 +262,14 @@ const shopfront = (kind, door) => paint(256, 384, (g) => {
     s.addColorStop(0, "rgba(255,255,255,.5)"); s.addColorStop(0.5, "rgba(255,255,255,0)"); s.addColorStop(1, "rgba(0,0,0,.42)");
     g.fillStyle = s; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); g.restore();
   };
+  const crown = (color, x, y, w, h) => { // copa de feltro amassada no meio (fedora), mais larga embaixo
+    g.save(); g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(x - w * 0.4, y - h); g.quadraticCurveTo(x, y - h - 7, x + w * 0.4, y - h); g.lineTo(x + w / 2, y); g.closePath();
+    g.fillStyle = color; g.fill(); g.clip();
+    const s = g.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+    s.addColorStop(0, "rgba(255,255,255,.34)"); s.addColorStop(0.45, "rgba(255,255,255,0)"); s.addColorStop(1, "rgba(0,0,0,.4)");
+    g.fillStyle = s; g.fillRect(x - w / 2, y - h - 10, w, h + 10);
+    disc("rgba(0,0,0,.38)", x, y - h + 1, w * 0.26, 0.16); g.restore();
+  };
   const shadow = (x, y, r) => disc("rgba(20,10,0,.38)", x + 3, y, r, 0.16);
   const light = g.createLinearGradient(0, 0, 0, 384);
   light.addColorStop(0, "#e8c88a");
@@ -266,7 +284,7 @@ const shopfront = (kind, door) => paint(256, 384, (g) => {
       shadow(x, y, kind === 1 ? 21 : 17);
       if (kind === 0) { solid("#f2ead8", x - 9, y - 20, 18, 20); ball("#4a2a18", x, y - 20, 9, 0.35); if (i % 2) { solid("#2f5c49", x + 12, y - 44, 10, 44); ball("#2f5c49", x + 17, y - 44, 5, 0.5); } }
       else if (kind === 1) { const felt = ["#2b2521", "#3a3430", "#5a4a3a", "#8a7a66", "#e8ddc0", "#4a4a48"][n(row * 9 + i) % 6]; // feltro sóbrio, sem cores vivas (Típico)
-        disc("#1b1713", x, y - 5, 22, 0.3); ball(felt, x, y - 4, 20, 0.28); solid(felt, x - 11, y - 30, 22, 25); solid("#1c1a18", x - 11, y - 15, 22, 6); ball(felt, x, y - 30, 11, 0.45); disc("rgba(0,0,0,.22)", x + 2, y - 30, 6, 0.4); }
+        disc("#1b1713", x, y - 5, 23, 0.3); ball(felt, x, y - 4, 21, 0.28); crown(felt, x, y - 5, 20, 17); fill("#1c1a18", x - 9, y - 12, 18, 5); } // fedora de copa amassada e aba larga: sem cartola (anacrônica em 1930)
       else if (kind === 2) { solid(c, x - 10, y - 38, 20, 38); ball(c, x, y - 38, 10, 0.5); solid("#f4ecd8", x - 8, y - 24, 16, 12); solid("#2a221b", x - 4, y - 50, 8, 12); }
       else if (kind === 3) { // rolos de tecido em pé e peças dobradas
         if (i % 2) for (let f = 0; f < 4; f++) solid(["#23344a", "#5a2f2a", "#cfc6ae", "#2e2b2a"][n(i + f + row) % 4], x - 17, y - 8 * (f + 1), 34, 8);
@@ -349,7 +367,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   const batch = new Batch(), trim = m.cornice, signs = SIGNS.map(sign);
   const shops = SIGNS.map((_, kind) => [false, true].map((door) => {
     const map = shopfront(kind, door);
-    return new THREE.MeshLambertMaterial({ map, emissive: "#6a6a6a", emissiveMap: map, side: THREE.DoubleSide });
+    return std({ map, emissive: "#6a6a6a", emissiveMap: map, side: THREE.DoubleSide });
   }));
 
   const near = (ring) => ring.some((p) => path.distance(p) < REACH);
@@ -417,14 +435,14 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   const flat = (texture, repeat, extra) => {
     const map = texture.clone();
     map.repeat.set(repeat, repeat);
-    return new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, ...extra });
+    return std({ map, side: THREE.DoubleSide, ...extra });
   };
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400),
     flat(cobbles("#6f685a", ["#8d8575", "#968e7d", "#857d6e"], 32), 350));
   ground.position.z = -0.03;
   ground.receiveShadow = true;
   scene.add(ground);
-  const setts = new THREE.MeshLambertMaterial({ map: cobbles("#37312b", ["#5b534a", "#655c52", "#514a42", "#6b6358"], 32), side: THREE.DoubleSide });
+  const setts = std({ map: cobbles("#37312b", ["#5b534a", "#655c52", "#514a42", "#6b6358"], 32), side: THREE.DoubleSide });
   const paving = new Batch();
   const ribbon = (material, a, b, left, offset, width, z, tile) => {
     const p = (q, side) => [...plus(q, left, offset + side * width / 2), z];
@@ -450,11 +468,12 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   }
 
   // chão com história: meio-fio, sombra de contato, remendos, manchas e poças
-  const ground3 = (map, extra) => new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+  const ground3 = (map, extra) => std({ map, side: THREE.DoubleSide, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...extra });
   const [shade, dirt, wet] = [ground3(contact), ground3(stain), ground3(puddle)];
-  const granite = new THREE.MeshLambertMaterial({ color: "#a29b8c", side: THREE.DoubleSide });
-  const graniteSide = new THREE.MeshLambertMaterial({ color: "#7d776b", side: THREE.DoubleSide });
+  wet.roughness = 0.12; // poça: reflete o céu (só onde a mancha tem alfa)
+  const granite = std({ color: "#a29b8c", roughness: 0.75, side: THREE.DoubleSide });
+  const graniteSide = std({ color: "#7d776b", side: THREE.DoubleSide });
   const square = [[0, 0], [1, 0], [1, 1], [0, 1]];
   const quad3 = (material, a, b, c, d, uv = square) =>
     paving.push(material, [...a, ...b, ...c, ...a, ...c, ...d], [0, 1, 2, 0, 2, 3].flatMap((i) => uv[i]));
@@ -469,7 +488,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
       quad3(shade, at(A, wa + 0.5, 0.17), at(B, wb + 0.5, 0.17), at(B, wb - 0.8, 0.17), at(A, wa - 0.8, 0.17)); // pé da fachada
       quad3(shade, at(A, wa - 1.4, 0.05), at(B, wb - 1.4, 0.05), at(B, wb - 2.0, 0.05), at(A, wa - 2.0, 0.05)); // sarjeta
     }
-  const patches = ["#2b2622", "#241f1b"].map((joint, i) => new THREE.MeshLambertMaterial({
+  const patches = ["#2b2622", "#241f1b"].map((joint, i) => std({
     map: cobbles(joint, i ? ["#4f4942", "#585149", "#463f38"] : ["#6a625a", "#746b60", "#5d564e"], i ? 20 : 24), side: THREE.DoubleSide }));
   const scatter = (material, count, wide, tall, z, centre) => {
     for (let i = 0; i < count; i++) {
@@ -561,7 +580,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   };
 
   const body = figureParts();
-  const lambert = (color) => new THREE.MeshLambertMaterial({ color });
+  const lambert = (color, options) => std({ color, ...options });
   const skin = lambert("#c2946f"), dark = lambert("#1f1b19"), white = lambert("#ece6d6");
   const cloth = COATS.map(lambert);
   const solid = (geometry, material, group) => {
@@ -596,8 +615,9 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   };
 
   // bonde aberto: bancos, passageiros, motorneiro, letreiro e a lança no fio
-  const red = lambert("#8c2f23"), cream = lambert("#e3d8bd"), wood = lambert("#7a5330"), iron = lambert("#26231f"), gold = lambert("#c9a54a");
-  const headlamp = new THREE.MeshLambertMaterial({ color: "#fff1c4", emissive: "#fff1c4", emissiveIntensity: 0.5 });
+  const red = lambert("#8c2f23", { roughness: 0.42 }), cream = lambert("#e3d8bd", { roughness: 0.6 }), wood = lambert("#7a5330"),
+    iron = lambert("#26231f", { metalness: 0.75, roughness: 0.45 }), gold = lambert("#c9a54a", { metalness: 0.85, roughness: 0.35 });
+  const headlamp = std({ color: "#fff1c4", emissive: "#fff1c4", emissiveIntensity: 0.5 });
   const board = sign("12  CENTRO", 0);
   const tram = (which) => {
     const group = new THREE.Group();
@@ -666,9 +686,9 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     mesh.rotation.y = turnY;
     return mesh;
   };
-  const nickel = lambert("#b9b6ae"), leather = lambert("#3a2a1f"), timber = lambert("#7a5330");
-  const glassPane = new THREE.MeshLambertMaterial({ color: "#a9c4d4", transparent: true, opacity: 0.35, side: THREE.DoubleSide });
-  const lamp = new THREE.MeshLambertMaterial({ color: "#fff1c4", emissive: "#fff1c4", emissiveIntensity: 0.6 });
+  const nickel = lambert("#b9b6ae", { metalness: 0.9, roughness: 0.28 }), leather = lambert("#3a2a1f"), timber = lambert("#7a5330");
+  const glassPane = std({ color: "#a9c4d4", transparent: true, opacity: 0.35, roughness: 0.05, side: THREE.DoubleSide });
+  const lamp = std({ color: "#fff1c4", emissive: "#fff1c4", emissiveIntensity: 0.6 });
   const wheel = (group, tire, [x, y, z], radius, width) => {
     solid(new THREE.CylinderGeometry(radius, radius, width, 18).rotateX(Math.PI / 2), tire, group).position.set(x, y, z);
     solid(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, width + 0.02, 12).rotateX(Math.PI / 2), nickel, group).position.set(x, y, z);
@@ -830,7 +850,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     left: new THREE.BoxGeometry(0.16, 0.3, 0.012).translate(0, 0.15, 0.04),
     right: new THREE.BoxGeometry(0.16, 0.3, 0.012).translate(0, -0.15, 0.04),
   };
-  const feathers = new THREE.MeshLambertMaterial({ color: "#ffffff", side: THREE.DoubleSide });
+  const feathers = std({ color: "#ffffff", side: THREE.DoubleSide });
   const flock = Object.fromEntries(Object.entries(bird).map(([name, shape]) => {
     const mesh = new THREE.InstancedMesh(shape, feathers, ALL);
     mesh.frustumCulled = false;
@@ -970,8 +990,12 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.06;
-  const dome = sky();
-  scene.add(new THREE.HemisphereLight("#cfdcf2", "#9a7d5c", 1.6), sun, sun.target, dome);
+  const occlusion = !small && !new URLSearchParams(location.search).has("sem-ao"); // oclusão de ambiente: só em tela grande
+  const dome = sky(false, occlusion);
+  const hemisphere = new THREE.HemisphereLight("#cfdcf2", "#9a7d5c", 1.0); // o resto da luz do céu vem do mapa de ambiente
+  scene.add(hemisphere, sun, sun.target, dome);
+  // ACES e AgX comparados na mesma câmera (docs/fase1): ACES guarda o contraste e o calor do sol; AgX deixa tudo lavado
+  let post, environment; // PMREM do próprio céu: reflexos e luz indireta combinam com a hora do sol
 
   const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 900);
   camera.up.set(0, 0, 1);
@@ -1001,14 +1025,54 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
       dome.material.uniforms.time.value = time;
       sun.target.position.set(Math.round(x), Math.round(y), 0);
       sun.position.copy(sun.target.position).addScaledVector(SUN, 180);
+      if (!environment) { // uma vez por entrada, de dentro do quadro: o gerador mexe no estado do GL compartilhado com o mapa
+        const generator = new THREE.PMREMGenerator(renderer), only = new THREE.Scene();
+        only.add(sky(true));
+        environment = generator.fromScene(only, 0, 1, 2000);
+        generator.dispose();
+        only.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); // a cúpula do ambiente não fica na memória
+        scene.environment = environment.texture;
+        scene.environmentIntensity = 0.5;
+      }
       renderer.resetState();
       renderer.setViewport(0, 0, width, height);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.autoUpdate = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      renderer.clear();
-      renderer.render(scene, camera);
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      const [tone, exposure] = [renderer.toneMapping, renderer.toneMappingExposure];
+      renderer.toneMapping = THREE.ACESFilmicToneMapping; // só aqui: o mapa e a vista de cima seguem como antes
+      renderer.toneMappingExposure = 1.15;
+      if (occlusion) {
+        if (!post) {
+          const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
+          const composer = new EffectComposer(renderer, target), gtao = new GTAOPass(scene, camera, width, height);
+          composer.setPixelRatio(1);
+          gtao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
+          gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 });
+          gtao.blendIntensity = 0.85;
+          composer.addPass(new RenderPass(scene, camera));
+          composer.addPass(gtao);
+          composer.addPass(new OutputPass());
+          post = { composer, gtao };
+        }
+        post.composer.setSize(width, height);
+        renderer.shadowMap.autoUpdate = false; // a sombra do sol é calculada uma vez por quadro, na primeira passagem
+        renderer.shadowMap.needsUpdate = true;
+        post.composer.render();
+      } else {
+        renderer.clear();
+        renderer.render(scene, camera);
+      }
+      renderer.toneMapping = tone;
+      renderer.toneMappingExposure = exposure;
       renderer.shadowMap.enabled = false;
+    },
+    dispose() { // ao sair do modo caminhar: devolve a memória do ambiente
+      post?.composer.dispose();
+      post?.gtao.dispose();
+      post = null;
+      environment?.dispose();
+      environment = scene.environment = null;
     },
   };
 }
@@ -1272,6 +1336,7 @@ export function startWalk(city, walk, onExit) {
     held.clear();
     audio.close();
     city.walk(null);
+    walk.dispose();
     root.hidden = true;
     document.body.classList.remove("walking");
     onExit?.();

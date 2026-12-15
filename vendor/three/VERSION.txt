@@ -1,0 +1,2 @@
+three 0.187.0 (MIT), copiado do pacote npm oficial "three" (build/three.module.js, build/three.core.js, LICENSE) sem alterações.
+Fixado e servido localmente para o app não depender do unpkg.

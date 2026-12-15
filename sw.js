@@ -1,8 +1,8 @@
 // Cache para instalar e abrir sem internet. Arquivos do site: rede primeiro, para nunca servir versão velha.
 // Os ladrilhos do OpenStreetMap não passam por aqui (a política de uso deles não permite guardá-los para offline).
-const CACHE = "odyssey-v21";
+const CACHE = "odyssey-v23";
 const LIB = "https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl";
-const THREE = "https://unpkg.com/three@0.169.0/build/three.module.min.js";
+const THREE = "vendor/three/three.module.js", THREE_CORE = "vendor/three/three.core.js";
 const FOTOS = ["sao-bento", "rua-xv", "libero", "anhangabau", "prates", "martinelli", "sampaio", "teatro", "se-1915", "se-1932"];
 const CORE = [
   "./", "style.css", "app.js", "manifest.webmanifest", "img/colegio-1862.jpg", "img/icon-192.png",
@@ -10,7 +10,9 @@ const CORE = [
   "data/pauliceia-ruas-1930.geojson", "data/trilhos-1930.geojson", "data/parque-1930.json", "data/pauliceia-igrejas-1881.geojson", "data/pauliceia-agua-1881.geojson",
   "cidade3d.js", "caminhar.js", "lugares.js", "data/areas-1930.geojson", "data/lugares-1930.json", "data/pauliceia-1930.geojson",
   ...FOTOS.map((n) => `img/1930/${n}.jpg`),
-  LIB + ".js", LIB + ".css", THREE,
+  ...["postprocessing/EffectComposer", "postprocessing/RenderPass", "postprocessing/Pass", "postprocessing/ShaderPass", "postprocessing/MaskPass", "postprocessing/GTAOPass",
+    "postprocessing/OutputPass", "shaders/CopyShader", "shaders/GTAOShader", "shaders/PoissonDenoiseShader", "shaders/OutputShader", "math/SimplexNoise"].map((n) => `vendor/three/addons/${n}.js`),
+  LIB + ".js", LIB + ".css", THREE, THREE_CORE,
 ];
 
 self.addEventListener("install", (e) =>
@@ -23,7 +25,7 @@ self.addEventListener("activate", (e) =>
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  const lib = url.href.startsWith(LIB) || url.href === THREE;
+  const lib = url.href.startsWith(LIB);
   if (e.request.method !== "GET" || (!lib && url.origin !== location.origin)) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

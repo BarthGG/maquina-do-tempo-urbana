@@ -9,7 +9,7 @@ const exe = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:
 if (!url || !out || !exe) throw new Error("uso: node tools/camera-tests.mjs <url> <pasta> [LxA]; precisa do Microsoft Edge");
 mkdirSync(out, { recursive: true });
 const edge = spawn(exe, ["--headless=new", `--window-size=${size}`, `--remote-debugging-port=${port}`, `--user-data-dir=${process.env.TEMP}/camera-tests-${Date.now()}`,
-  "--no-first-run", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--disable-background-timer-throttling", "about:blank"], { stdio: "ignore" });
+  "--no-first-run", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--disable-background-timer-throttling", "--disable-gpu-vsync", "--disable-frame-rate-limit", "--js-flags=--expose-gc", "about:blank"], { stdio: "ignore" });
 const sleep = (t) => new Promise((r) => setTimeout(r, t));
 let page;
 for (let i = 0; i < 60 && !page; i++) { await sleep(500); try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); } catch {} }

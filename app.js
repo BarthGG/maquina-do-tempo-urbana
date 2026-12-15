@@ -105,7 +105,7 @@ let layers1930;
 function load1930() {
   return (layers1930 ??= (async () => {
     const [{ createCity, prepare1930 }, { createPlaces }, sara, areas, streets, rails, garden, places1930] = await Promise.all([
-      import("./cidade3d.js?v=34"), import("./lugares.js?v=12"),
+      import("./cidade3d.js?v=36"), import("./lugares.js?v=12"),
       ...["data/sara-1930.geojson?v=7", "data/areas-1930.geojson?v=8", "data/pauliceia-ruas-1930.geojson?v=2",
         "data/trilhos-1930.geojson?v=2", "data/parque-1930.json?v=5",
         "data/lugares-1930.json?v=12"].map((url) => fetch(url).then((r) => r.json())),
@@ -136,7 +136,7 @@ function load1930() {
       apply,
       view: (id, eye) => city.setView(id, eye),
       async walk() { // a cena da rua só é montada na primeira vez
-        const module = await import("./caminhar.js?v=26");
+        const module = await import("./caminhar.js?v=31");
         street ??= module.createWalk(city.context);
         console.info(`modo caminhar: ${street.triangles} triângulos`);
         places.setVisible(false);
