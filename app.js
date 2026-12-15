@@ -105,7 +105,7 @@ let layers1930;
 function load1930() {
   return (layers1930 ??= (async () => {
     const [{ createCity, prepare1930 }, { createPlaces }, sara, areas, streets, rails, garden, places1930] = await Promise.all([
-      import("./cidade3d.js?v=33"), import("./lugares.js?v=12"),
+      import("./cidade3d.js?v=34"), import("./lugares.js?v=12"),
       ...["data/sara-1930.geojson?v=7", "data/areas-1930.geojson?v=8", "data/pauliceia-ruas-1930.geojson?v=2",
         "data/trilhos-1930.geojson?v=2", "data/parque-1930.json?v=5",
         "data/lugares-1930.json?v=12"].map((url) => fetch(url).then((r) => r.json())),
@@ -136,7 +136,7 @@ function load1930() {
       apply,
       view: (id, eye) => city.setView(id, eye),
       async walk() { // a cena da rua só é montada na primeira vez
-        const module = await import("./caminhar.js?v=19");
+        const module = await import("./caminhar.js?v=26");
         street ??= module.createWalk(city.context);
         console.info(`modo caminhar: ${street.triangles} triângulos`);
         places.setVisible(false);
@@ -208,11 +208,11 @@ function setYear(year) {
   for (const id of ["aldeia", "aldeia-borda"]) map.setLayoutProperty(id, "visibility", era.village ? "visible" : "none");
   map.setPaintProperty("ground", "background-color", era.ground);
   // 1930 tem a cidade desenhada: céu azul com névoa no horizonte
-  map.setSky(year === 1930 ? { "sky-color": "#7fa9d4", "horizon-color": "#e6dac0", "sky-horizon-blend": 0.5 }
+  map.setSky(year === 1930 ? { "sky-color": "#7fa9d4", "horizon-color": "#d9ccb0", "fog-color": "#d9ccb0", "sky-horizon-blend": 0.9, "horizon-fog-blend": 0.9, "fog-ground-blend": 0.5 }
     : { "sky-color": era.sky, "horizon-color": era.ground, "sky-horizon-blend": 0.6 });
   // o chão fora da área mapeada, visto de viés, não pode parecer céu
-  map.setPaintProperty("ground", "background-color", year === 1930 ? "#c3b498" : "#f4ecdc");
-  map.getContainer().style.background = year === 1930 ? "#c3b498" : ""; // o vão entre o horizonte e o fim dos ladrilhos
+  map.setPaintProperty("ground", "background-color", year === 1930 ? "#d9ccb0" : "#f4ecdc");
+  map.getContainer().style.background = year === 1930 ? "#d9ccb0" : ""; // o vão entre o horizonte e o fim dos ladrilhos
   if (era.sara) mapImage("sara", "sara-1930.jpg");
   if (year === 1862) mapImage("plan1868", "planta-1868.jpg");
   for (const [id, on] of [["sara", era.sara], ["plan1868", year === 1862]])

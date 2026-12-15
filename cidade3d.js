@@ -952,6 +952,7 @@ export function createCity(map, { blocks, landmarks, areas }, { streets, rails, 
       if (!gl.getContextAttributes()) return; // contexto gráfico perdido: o app avisa para recarregar
       renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
+      if (location.search.includes("debug")) window.__odyssey = { renderer }; // só para as medidas de desempenho
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     },
     render(_, args) {

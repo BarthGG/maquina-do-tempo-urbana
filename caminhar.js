@@ -2,7 +2,7 @@
 // Só o traçado das quadras e da rua vem de mapas. Fachadas, pessoas, veículos, céu, letreiros e sons são TÍPICOS.
 import * as THREE from "https://unpkg.com/three@0.169.0/build/three.module.min.js";
 // mesma versão do import em app.js, senão o navegador carrega o módulo duas vezes
-import { Batch, materials, house, block, features, towers, ledge, paint, plaster, hash, heightOf } from "./cidade3d.js?v=33";
+import { Batch, materials, house, block, features, towers, ledge, paint, plaster, hash, heightOf } from "./cidade3d.js?v=34";
 
 const EYE = 1.68, SPEED = 2.2, REACH = 130;
 // 3 de maio, 14h30: sol a noroeste, 36° de altura (hemisfério sul)
@@ -238,6 +238,21 @@ const shopfront = (kind, door) => paint(256, 384, (g) => {
   const n = (i) => hash(`${kind}:${door}:${i}`);
   const fill = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
   const disc = (color, x, y, r, squash = 1) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, r, r * squash, 0, 0, Math.PI * 2); g.fill(); };
+  // objetos com volume: luz vinda da esquerda, sombra à direita e sombra de contato na prateleira
+  const solid = (color, x, y, w, h) => {
+    fill(color, x, y, w, h);
+    const s = g.createLinearGradient(x, 0, x + w, 0);
+    s.addColorStop(0, "rgba(255,255,255,.34)"); s.addColorStop(0.45, "rgba(255,255,255,0)"); s.addColorStop(1, "rgba(0,0,0,.4)");
+    g.fillStyle = s; g.fillRect(x, y, w, h);
+  };
+  const ball = (color, x, y, r, squash = 1) => {
+    disc(color, x, y, r, squash);
+    g.save(); g.translate(x, y); g.scale(1, squash);
+    const s = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
+    s.addColorStop(0, "rgba(255,255,255,.5)"); s.addColorStop(0.5, "rgba(255,255,255,0)"); s.addColorStop(1, "rgba(0,0,0,.42)");
+    g.fillStyle = s; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); g.restore();
+  };
+  const shadow = (x, y, r) => disc("rgba(20,10,0,.38)", x + 3, y, r, 0.16);
   const light = g.createLinearGradient(0, 0, 0, 384);
   light.addColorStop(0, "#e8c88a");
   light.addColorStop(1, "#8a6238");
@@ -248,23 +263,31 @@ const shopfront = (kind, door) => paint(256, 384, (g) => {
   for (let row = 0; row < 3; row++)
     for (let i = 0; i < 6; i++) {
       const x = 24 + i * 42, y = 120 + row * 76, c = ["#7a2f28", "#2f5c49", "#23344a", "#b08a3a", "#e8ddc0", "#2b2521"][n(row * 9 + i) % 6];
-      if (kind === 0) { fill("#f2ead8", x - 9, y - 20, 18, 20); disc("#4a2a18", x, y - 20, 9, 0.35); if (i % 2) fill("#2f5c49", x + 12, y - 44, 10, 44); }
-      else if (kind === 1) { disc(c, x, y - 6, 20, 0.3); fill(c, x - 11, y - 30, 22, 25); disc(c, x, y - 30, 11, 0.45); }
-      else if (kind === 2) { fill(c, x - 10, y - 38, 20, 38); disc(c, x, y - 38, 10, 0.5); fill("#f4ecd8", x - 8, y - 24, 16, 12); fill("#2a221b", x - 4, y - 50, 8, 10); }
-      else if (kind === 3) { disc(c, x, y - 17, 18); disc("rgba(255,255,255,.25)", x, y - 17, 7); }
-      else if (kind === 4) { disc("#2b1d14", x - 3, y - 7, 17, 0.45); fill("#4a3020", x - 14, y - 20, 13, 13); }
-      else if (kind === 5) for (let b = 0; b < 4; b++) fill(["#7a2f28", "#2f5c49", "#23344a", "#b08a3a"][n(i * 4 + b + row) % 4], x - 18 + b * 10, y - 34 - (n(b + i) % 18), 9, 34 + (n(b + i) % 18));
-      else if (kind === 6) { fill("#8a5a30", x - 17, y - 24, 34, 24); fill(c, x - 13, y - 19, 26, 9); }
-      else { disc("#8a6b35", x, y - 22, 18); disc("#f4ecd8", x, y - 22, 14); fill("#222", x - 1, y - 32, 2, 11); fill("#222", x, y - 23, 8, 2); }
+      shadow(x, y, kind === 1 ? 21 : 17);
+      if (kind === 0) { solid("#f2ead8", x - 9, y - 20, 18, 20); ball("#4a2a18", x, y - 20, 9, 0.35); if (i % 2) { solid("#2f5c49", x + 12, y - 44, 10, 44); ball("#2f5c49", x + 17, y - 44, 5, 0.5); } }
+      else if (kind === 1) { const felt = ["#2b2521", "#3a3430", "#5a4a3a", "#8a7a66", "#e8ddc0", "#4a4a48"][n(row * 9 + i) % 6]; // feltro sóbrio, sem cores vivas (Típico)
+        disc("#1b1713", x, y - 5, 22, 0.3); ball(felt, x, y - 4, 20, 0.28); solid(felt, x - 11, y - 30, 22, 25); solid("#1c1a18", x - 11, y - 15, 22, 6); ball(felt, x, y - 30, 11, 0.45); disc("rgba(0,0,0,.22)", x + 2, y - 30, 6, 0.4); }
+      else if (kind === 2) { solid(c, x - 10, y - 38, 20, 38); ball(c, x, y - 38, 10, 0.5); solid("#f4ecd8", x - 8, y - 24, 16, 12); solid("#2a221b", x - 4, y - 50, 8, 12); }
+      else if (kind === 3) { // rolos de tecido em pé e peças dobradas
+        if (i % 2) for (let f = 0; f < 4; f++) solid(["#23344a", "#5a2f2a", "#cfc6ae", "#2e2b2a"][n(i + f + row) % 4], x - 17, y - 8 * (f + 1), 34, 8);
+        else { solid(c, x - 11, y - 38, 22, 38); fill("rgba(255,255,255,.14)", x - 11, y - 28, 22, 3); fill("rgba(255,255,255,.14)", x - 11, y - 16, 22, 3); ball("#d9cfb4", x, y - 38, 11, 0.4); ball(c, x, y - 38, 5, 0.4); }
+      }
+      else if (kind === 4) { ball("#2b1d14", x - 3, y - 7, 17, 0.45); solid("#4a3020", x - 14, y - 20, 13, 13); ball("#7a5a3a", x - 7, y - 20, 6, 0.4); }
+      else if (kind === 5) for (let b = 0; b < 4; b++) solid(["#7a2f28", "#2f5c49", "#23344a", "#b08a3a"][n(i * 4 + b + row) % 4], x - 18 + b * 10, y - 34 - (n(b + i) % 18), 9, 34 + (n(b + i) % 18));
+      else if (kind === 6) { solid("#8a5a30", x - 17, y - 24, 34, 24); solid(c, x - 13, y - 19, 26, 9); fill("rgba(0,0,0,.3)", x - 17, y - 24, 34, 2); }
+      else { ball("#8a6b35", x, y - 22, 18); ball("#f4ecd8", x, y - 22, 14); fill("#222", x - 1, y - 32, 2, 11); fill("#222", x, y - 23, 8, 2); }
     }
   if (door) { // porta aberta, com o balconista atrás do balcão
     fill("#3b2a1c", 0, 0, 40, 384); fill("#3b2a1c", 216, 0, 40, 384);
-    disc("#b98a68", 128, 208, 16, 1.2); fill("#2e2b2a", 104, 224, 48, 70); fill("#f4ecd8", 122, 226, 12, 30);
+    ball("#2e2b2a", 128, 236, 30, 0.6); solid("#2e2b2a", 100, 234, 56, 50); solid("#f4ecd8", 120, 226, 16, 34); fill("#5a2a22", 126, 236, 4, 20); // tronco, camisa e gravata
+    ball("#b98a68", 128, 207, 15, 1.2); disc("#2a1d14", 128, 196, 15, 0.7); disc("#b98a68", 113, 208, 3.5); disc("#b98a68", 143, 208, 3.5); // cabeça, cabelo, orelhas
+    g.lineCap = "round"; g.strokeStyle = "#2e2b2a"; g.lineWidth = 11; // braços apoiados no balcão
+    for (const [x1, x2] of [[104, 94], [152, 162]]) { g.beginPath(); g.moveTo(x1, 238); g.lineTo(x2, 268); g.stroke(); ball("#b98a68", x2, 270, 6); }
     fill("#6d4a2b", 46, 278, 164, 106); fill("#8a6238", 46, 270, 164, 10);
     fill("rgba(40,24,10,.35)", 40, 0, 10, 384);
   } else {
     fill("#6d4a2b", 0, 300, 256, 16); // estrado da vitrine
-    for (let i = 0; i < 4; i++) { const x = 38 + i * 60; disc(["#7a2f28", "#2f5c49", "#23344a", "#b08a3a"][n(i) % 4], x, 330, 18, 0.8); fill("#f4ecd8", x - 12, 352, 24, 12); }
+    for (let i = 0; i < 4; i++) { const x = 38 + i * 60; const box = ["#7a2f28", "#2f5c49", "#23344a", "#b08a3a"][n(i) % 4]; shadow(x, 322, 22); solid(box, x - 19, 292, 38, 30); fill("rgba(0,0,0,.28)", x - 19, 292, 38, 5); fill("#d9c48a", x - 3, 292, 6, 30); fill("#f4ecd8", x - 12, 352, 24, 12); }
     g.fillStyle = "rgba(225,240,250,.16)"; // reflexo do vidro
     g.beginPath(); g.moveTo(40, 0); g.lineTo(110, 0); g.lineTo(20, 384); g.lineTo(0, 384); g.lineTo(0, 190); g.closePath(); g.fill();
     g.beginPath(); g.moveTo(200, 0); g.lineTo(222, 0); g.lineTo(130, 384); g.lineTo(108, 384); g.closePath(); g.fill();
@@ -500,6 +523,42 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     mesh.castShadow = !paving.parts.has(mesh.material);
     scene.add(mesh);
   }
+
+  // obstáculos para a câmera: cortes horizontais (peito, tronco, cabeça) de toda a geometria fixa, em células de 2 m.
+  // O contorno do mapa erra onde a fachada avança ou recua; a geometria desenhada é a verdade.
+  const cells = new Map(), dup = new Set();
+  for (const { p } of batch.parts.values())
+    for (let i = 0; i + 8 < p.length; i += 9)
+      for (const z of [0.53, 1.07, 1.69]) {
+        const cut = [];
+        for (let e = 0; e < 3; e++) {
+          const a = i + e * 3, b = i + ((e + 1) % 3) * 3;
+          if ((p[a + 2] - z) * (p[b + 2] - z) >= 0) continue;
+          const t = (z - p[a + 2]) / (p[b + 2] - p[a + 2]);
+          cut.push([p[a] + (p[b] - p[a]) * t, p[a + 1] + (p[b + 1] - p[a + 1]) * t]);
+        }
+        if (cut.length < 2) continue;
+        const [A, B] = cut, n = Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 0.4);
+        for (let k = 0; k <= n; k++) {
+          const x = A[0] + ((B[0] - A[0]) * k) / n, y = A[1] + ((B[1] - A[1]) * k) / n, key = Math.round(x * 3) * 100003 + Math.round(y * 3);
+          if (dup.has(key)) continue;
+          dup.add(key);
+          const cell = Math.floor(x / 2) * 10007 + Math.floor(y / 2);
+          if (!cells.has(cell)) cells.set(cell, []);
+          cells.get(cell).push(x, y);
+        }
+      }
+  dup.clear();
+  const obstacle = (s, off) => { // distância no chão até a geometria fixa mais próxima (até 2 m)
+    const { p, left } = street(s), x = p[0] + left[0] * off, y = p[1] + left[1] * off, cx = Math.floor(x / 2), cy = Math.floor(y / 2);
+    let best = 2;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++) {
+        const list = cells.get((cx + dx) * 10007 + cy + dy);
+        if (list) for (let i = 0; i < list.length; i += 2) best = Math.min(best, Math.hypot(list[i] - x, list[i + 1] - y));
+      }
+    return best;
+  };
 
   const body = figureParts();
   const lambert = (color) => new THREE.MeshLambertMaterial({ color });
@@ -840,12 +899,15 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     for (const [i, one] of people.entries()) {
       one.s += one.speed * dt;
       if (one.s < 1 || one.s > path.total - 1) { one.speed *= -1; one.s = clamp(one.s, 1, path.total - 1); one.inset = one.speed > 0 ? 0.55 : 1.15; }
-      const { p, left, dir } = street(one.s);
-      let off = one.side * (wallAt(one.s, one.side) - one.inset); // a calçada vai de 1,4 m antes do contorno até a fachada
+      let off = one.side * (wallAt(one.s, one.side) - one.inset), at = one.s; // a calçada vai de 1,4 m antes do contorno até a fachada
       const near = Math.hypot(one.s - walker.s, off - walker.off); // ninguém cola na câmera
       if (!one.speed && near < 3.5) { one.speed = 0.9 * (one.s >= walker.s ? 1 : -1); one.inset = one.speed > 0 ? 0.55 : 1.15; } // quem estava parado perto da câmera segue seu caminho
-      if (near < 2.6) off += (off >= walker.off ? 1 : -1) * (2.6 - near);
-      const [x, y] = plus(p, left, off);
+      if (near < 2.6) { // afasta em linha reta (nunca para dentro da parede, que ficaria atrás do vidro)
+        const k = (2.6 - near) / Math.max(near, 0.01);
+        at += (one.s - walker.s || one.speed || 1) * k;
+        off = clamp(off + (off - walker.off || one.side) * k, -(wallAt(at, -1) - 0.4), wallAt(at, 1) - 0.4);
+      }
+      const { p, left, dir } = street(at), [x, y] = plus(p, left, off);
       const heading = one.speed ? Math.atan2(dir[1], dir[0]) + (one.speed < 0 ? Math.PI : 0)
         : Math.atan2(left[1] * one.side, left[0] * one.side) + (one.phase - 3) * 0.25; // parado olhando a vitrine
       const swing = one.speed ? Math.sin(time * 4.6 * Math.abs(one.speed) + one.phase) * 0.4 : 0;
@@ -915,7 +977,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   camera.up.set(0, 0, 1);
 
   return {
-    street, trams, vehicles, people, birds, wallAt, total: path.total, get liftoffs() { return liftoffs; },
+    street, trams, vehicles, people, birds, wallAt, obstacle, scene, total: path.total, get liftoffs() { return liftoffs; },
     // distância no chão da pessoa até o bonde mais próximo (caixa de 9,9 x 2,2 m)
     clearance: (s, off) => Math.min(
       ...trams.map((t) => Math.hypot(Math.max(0, Math.abs(s - t.s) - 4.95), Math.max(0, Math.abs(off) - 1.1))),
@@ -1103,7 +1165,7 @@ export function startWalk(city, walk, onExit) {
   Object.assign(root, { walk, state }); // para os testes
   const held = new Set(), listeners = new AbortController(), on = { signal: listeners.signal };
   const audio = sound();
-  let muted = false, last = performance.now(), walked = 0, ring = 3;
+  let muted = false, last = performance.now(), walked = 0, ring = 3, slide = 1, stuckAt = 0;
 
   const KEYS = { w: "forward", arrowup: "forward", s: "back", arrowdown: "back", a: "left", d: "right", arrowleft: "turn-left", arrowright: "turn-right" };
   addEventListener("keydown", (e) => {
@@ -1159,9 +1221,20 @@ export function startWalk(city, walk, onExit) {
       const wanted = state.off + (v[0] * left[0] + v[1] * left[1]) * SPEED * dt;
       const off = clamp(wanted, -(walk.wallAt(s, -1) - 1.1), walk.wallAt(s, 1) - 1.1); // fachada fica 0,5 m além do contorno: nunca a menos de ~1,6 m
       // cada componente só vale se não encostar no bonde (ou se afastar dele): a pessoa desliza ao lado
-      const free = (s2, off2) => walk.clearance(s2, off2) >= Math.min(1, walk.clearance(state.s, state.off));
+      // e nunca a menos de 1,05 m de parede, vitrine ou poste desenhados (ou se afastar deles)
+      const hold = Math.min(1, walk.clearance(state.s, state.off)), near = Math.min(1.05, walk.obstacle(state.s, state.off));
+      const free = (s2, off2) => walk.clearance(s2, off2) >= hold && walk.obstacle(s2, off2) >= near;
       if (free(s, state.off)) state.s = s;
       if (free(state.s, off)) state.off = off;
+      // poste ou quina bem à frente (só tecla "frente"): contorna pelo lado com mais espaço, sem ficar preso
+      if (s !== before && state.s === before) {
+        stuckAt = now;
+        const room = SPEED * dt, lo = -(walk.wallAt(before, -1) - 1.1), hi = walk.wallAt(before, 1) - 1.1;
+        for (const sign of [slide, -slide]) {
+          const o2 = clamp(state.off + sign * room, lo, hi);
+          if (o2 !== state.off && free(before, o2)) { state.off = o2; slide = sign; break; }
+        }
+      } else if (now - stuckAt > 800) slide = state.off > 0 ? -1 : 1; // livre há um tempo: o próximo desvio vai para o lado do meio da rua
       walked += Math.abs(state.s - before);
       if (walked > 0.7) { walked = 0; audio.step(); }
       if (!calm) state.bob = Math.sin((now / 1000) * 9) * 0.025;
