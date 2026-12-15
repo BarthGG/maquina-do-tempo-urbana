@@ -1,0 +1,1 @@
+{"name":"blender-pipeline","private":true,"description":"Ferramentas do kit 3D (gltf-transform)","devDependencies":{"@gltf-transform/cli":"^4.5.1","meshoptimizer":"^1.3.0"}}

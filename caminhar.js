@@ -6,7 +6,65 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { std, Batch, materials, house, block, features, towers, ledge, paint, plaster, hash, heightOf } from "./cidade3d.js?v=36";
+import { std, Batch, materials, house, block, features, towers, ledge, paint, plaster, hash, heightOf, UPPER } from "./cidade3d.js?v=38";
+
+// trecho-piloto: ~50 m da Rua 15, calçada e fachadas do lado esquerdo, refeitos com o kit do Blender
+const PILOT = { s: 150, half: 25 };
+const GROUND = 4.2; // pé-direito do térreo (o mesmo de cidade3d.js)
+
+/** Carrega modelos/kit-1930.glb (blender/build_kit.py) e agrupa as peças: nome -> [{ material, geometry }]. Sem o arquivo, devolve null e vale o desenho procedural. */
+export async function loadKit() {
+  if (new URLSearchParams(location.search).has("sem-kit")) return null;
+  try {
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+    const gltf = await new GLTFLoader().loadAsync("./modelos/kit-1930.glb?v=2");
+    const kit = new Map();
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const [piece, material] = o.name.split("__");
+      if (!kit.has(piece)) kit.set(piece, []);
+      kit.get(piece).push({ material, geometry: o.geometry });
+    });
+    return kit;
+  } catch (error) {
+    console.warn("kit de modelos indisponível; usando as peças procedurais", error);
+    return null;
+  }
+}
+
+// relevo de reboco: mapa de normais tileável a partir de ruído de valor (nada de arquivo)
+function plasterNormal(size = 128, strength = 1.6) {
+  const height = new Float32Array(size * size);
+  for (const [cells, weight] of [[4, 1], [8, 0.6], [16, 0.35], [32, 0.2], [64, 0.12]]) {
+    const grid = Array.from({ length: cells * cells }, (_, i) => (hash(`relevo:${cells}:${i}`) % 1000) / 1000), smooth = (t) => t * t * (3 - 2 * t);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const fx = (x / size) * cells, fy = (y / size) * cells, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0);
+      const v = (i, j) => grid[(j % cells) * cells + (i % cells)];
+      height[y * size + x] += weight * ((v(x0, y0) * (1 - tx) + v(x0 + 1, y0) * tx) * (1 - ty) + (v(x0, y0 + 1) * (1 - tx) + v(x0 + 1, y0 + 1) * tx) * ty);
+    }
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d"), image = g.createImageData(size, size), at = (x, y) => height[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, n = Math.hypot(dx, dy, 1), i = (y * size + x) * 4;
+    image.data.set([(-dx / n * 0.5 + 0.5) * 255, (dy / n * 0.5 + 0.5) * 255, (1 / n * 0.5 + 0.5) * 255, 255], i);
+  }
+  g.putImageData(image, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+// escorrido de sujeira sob as janelas
+const streak = (variant) => paint(64, 128, (g) => {
+  for (let i = 0; i < 5; i++) {
+    const n = hash(`escorrido:${variant}:${i}`), x = 8 + (n % 48), len = 50 + ((n >>> 8) % 70), run = g.createLinearGradient(0, 0, 0, len);
+    run.addColorStop(0, "rgba(50,38,26,.42)");
+    run.addColorStop(1, "rgba(50,38,26,0)");
+    g.fillStyle = run;
+    g.fillRect(x, 0, 3 + ((n >>> 16) % 5), len);
+  }
+});
 
 const EYE = 1.68, SPEED = 2.2, REACH = 130;
 // 3 de maio, 14h30: sol a noroeste, 36° de altura (hemisfério sul)
@@ -315,16 +373,45 @@ const shopfront = (kind, door) => paint(256, 384, (g) => {
 });
 
 // relevo de uma fachada virada para a rua: molduras, peitoris, pilastras, cornija, portas e letreiro
-function relief(batch, m, trim, signs, shops, { a, b, inward, bays, floors, seed }) {
+function relief(batch, m, trim, signs, shops, { a, b, inward, bays, floors, seed }, place, extra) {
   const length = Math.hypot(...sub(b, a)), along = sub(b, a).map((v) => v / length), out = [-inward[0], -inward[1]];
   const angle = Math.atan2(along[1], along[0]), bay = length / bays, top = heightOf(floors);
   const piece = (material, u, depth, z, width, height) => { // u: metros ao longo da fachada; sai "depth" para a rua
     const [x, y] = plus(plus(a, along, u), out, depth / 2);
     batch.add(material, new THREE.BoxGeometry(width, height, depth).rotateY(angle), x, y, z + height / 2);
   };
+  const look = UPPER[(seed >>> 12) % UPPER.length];
+  // u: metros ao longo da fachada; away: para a rua; tint: cor das persianas
+  const put = place && ((name, u, away, z, tint) => { const [x, y] = plus(plus(a, along, u), out, away); place(name, x, y, angle, z, tint); });
   for (let k = 0; k < bays; k++) {
     const u = (k + 0.5) * bay;
-    for (let floor = 1; floor < floors; floor++) {
+    if (put) { // peças do kit: janelas e sacadas de verdade, e a vitrine num nicho com fundo
+      for (let floor = 1; floor < floors; floor++) {
+        const base = heightOf(floor);
+        put(look.arched ? "janela_arco" : "janela_reta", u, 0, base + 0.62);
+        if (look.shutter) put("persianas", u, 0, base + 0.62, look.shutter);
+        if (look.balcony) put("sacada", u, 0, base + 0.25);
+        const under = (du, away, z) => [...plus(plus(a, along, u + du), out, away), z];
+        batch.quad(extra.streaks[k % 2], under(-0.6, 0.04, base + 0.45), under(0.6, 0.04, base + 0.45), under(0.6, 0.04, base - 0.55), under(-0.6, 0.04, base - 0.55));
+      }
+      // térreo: pilares e verga de parede, e a vitrine recuada 0,5 m, com fundo, laterais, forro e piso
+      const [lo, hi, R] = [u - bay / 2, u + bay / 2, 0.5], open = bay / 2 - 0.16, p3 = (du, away, z) => [...plus(plus(a, along, u + du), out, away), z];
+      for (const side of [-1, 1]) {
+        batch.quad(m.side, p3(side * bay / 2, 0, 0), p3(side * open, 0, 0), p3(side * open, 0, GROUND), p3(side * bay / 2, 0, GROUND), 0.2, 1);
+        batch.quad(m.side, p3(side * open, 0, 0.4), p3(side * open, -R, 0.4), p3(side * open, -R, 3.1), p3(side * open, 0, 3.1), 0.2, 1);
+      }
+      batch.quad(m.side, p3(-open, 0, 3.1), p3(open, 0, 3.1), p3(open, 0, GROUND), p3(-open, 0, GROUND), 1, 0.3);
+      batch.quad(m.side, p3(-open, 0, 3.1), p3(open, 0, 3.1), p3(open, -R, 3.1), p3(-open, -R, 3.1), 1, 0.2);
+      batch.quad(m.side, p3(-open, 0, 0.4), p3(open, 0, 0.4), p3(open, -R, 0.4), p3(-open, -R, 0.4), 1, 0.2);
+      batch.quad(shops[seed % shops.length][k % 3 === 1 ? 1 : 0], p3(-open, -R, 0.4), p3(open, -R, 0.4), p3(open, -R, 3.1), p3(-open, -R, 3.1));
+      put("vitrine_moldura", u, 0, 0);
+      const door = k % 3 === 1, kind = seed % SIGNS.length;
+      batch.quad(extra.glassFront, p3(-open, 0.045, 0.46), p3(open, 0.045, 0.46), p3(open, 0.045, 2.98), p3(-open, 0.045, 2.98));
+      if (!door) put("vitrine_" + ["caixas", "chapeus", "frascos", "tecidos", "caixas", "livros", "caixas", "caixas"][kind], u, 0, 0); // mercadoria em volume, na frente do fundo
+      put("pilastra", clamp(k * bay, 0.2, length - 0.2), 0, 0);
+      if (k === bays - 1) put("pilastra", length - 0.2, 0, 0);
+    }
+    for (let floor = 1; !put && floor < floors; floor++) {
       const base = heightOf(floor) - 0.0, low = base + 0.6, high = base + 2.82;
       piece(trim, u, 0.2, high, bay * 0.52, 0.16);                        // verga
       piece(trim, u, 0.3, low - 0.14, bay * 0.56, 0.12);                  // peitoril
@@ -334,13 +421,15 @@ function relief(batch, m, trim, signs, shops, { a, b, inward, bays, floors, seed
         batch.tri(trim, p(-bay * 0.28, high + 0.18), p(bay * 0.28, high + 0.18), p(0, high + 0.55));
       }
     }
-    piece(trim, k * bay, 0.28, 0, 0.3, heightOf(2) - 0.55);               // pilar entre as lojas
-    // vitrine (ou porta) do mesmo ramo do letreiro
     const point = (du, away, z) => [...plus(plus(a, along, u + du), out, away), z];
     const half = bay / 2 - 0.16;
-    batch.quad(shops[seed % shops.length][k % 3 === 1 ? 1 : 0], point(-half, 0.05, 0.4), point(half, 0.05, 0.4), point(half, 0.05, 3.1), point(-half, 0.05, 3.1));
-    piece(trim, u, 0.1, 0.12, half * 2, 0.28);                            // soco
-    piece(trim, u, 0.12, 3.1, half * 2, 0.14);                            // travessa
+    if (!put) {
+      piece(trim, k * bay, 0.28, 0, 0.3, heightOf(2) - 0.55);             // pilar entre as lojas
+      // vitrine (ou porta) do mesmo ramo do letreiro
+      batch.quad(shops[seed % shops.length][k % 3 === 1 ? 1 : 0], point(-half, 0.05, 0.4), point(half, 0.05, 0.4), point(half, 0.05, 3.1), point(-half, 0.05, 3.1));
+      piece(trim, u, 0.1, 0.12, half * 2, 0.28);                          // soco
+      piece(trim, u, 0.12, 3.1, half * 2, 0.14);                          // travessa
+    }
     if (seed % 3) {                                                       // toldo preso sob o letreiro
       const cloth = m.awning[(seed >>> 6) % m.awning.length];
       batch.quad(cloth, point(-half, 0.3, 3.45), point(half, 0.3, 3.45), point(half, 1.3, 2.8), point(-half, 1.3, 2.8), 2, 1);
@@ -359,7 +448,7 @@ function relief(batch, m, trim, signs, shops, { a, b, inward, bays, floors, seed
 }
 
 /** Monta a cena da rua. ctx vem de createCity (cidade3d.js). */
-export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
+export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = null) {
   const named = streets.features.find((f) => f.properties.name === "Rua Quinze de Novembro");
   const path = polyline(named.geometry.coordinates.flat().map(local));
   const small = matchMedia("(max-width:700px)").matches;
@@ -369,6 +458,31 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     const map = shopfront(kind, door);
     return std({ map, emissive: "#6a6a6a", emissiveMap: map, side: THREE.DoubleSide });
   }));
+
+  // kit do Blender: as geometrias entram no mesmo lote por material, sem mais chamadas de desenho
+  const normal = kit ? plasterNormal() : null, stoneNormal = kit ? plasterNormal(64, 2.4) : null;
+  const rough = (material) => { const c = material.clone(); c.normalMap = normal; c.normalScale.set(0.7, 0.7); return c; };
+  const pilotM = !kit ? null : { ...m, upper: m.upper.map(rough), side: rough(m.side) }; // só o trecho-piloto ganha relevo no reboco
+  const glassFront = std({ color: "#cfe3f0", roughness: 0.03, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
+  const streaks = kit ? [0, 1].map((v) => std({ map: streak(v), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide })) : [];
+  const kitWood = std({ color: "#4a3322", roughness: 0.6 }), brass = std({ color: "#b08d3a", metalness: 0.85, roughness: 0.35 });
+  const kitGranite = std({ color: "#8c867a", roughness: 0.75 }), kitGlass = std({ color: "#2a3a46", roughness: 0.1, metalness: 0.2 });
+  const shutters = new Map(), kitMaterial = { pedra: std({ color: "#e0d6bd", roughness: 0.85, normalMap: stoneNormal, normalScale: new THREE.Vector2(0.6, 0.6) }), madeira: kitWood, vidro: kitGlass, ferro: m.black, latao: brass, granito: kitGranite,
+    feltro: std({ color: "#332c28", roughness: 0.9 }), tecido_a: std({ color: "#7a2f28", roughness: 0.9 }), tecido_b: std({ color: "#2f5c49", roughness: 0.9 }),
+    frasco: std({ color: "#3b6b55", roughness: 0.12 }), papel: std({ color: "#e8ddc0", roughness: 0.85 }) };
+    const place = !kit ? null : (name, x, y, angle, z, tint) => {
+    for (const { material, geometry } of kit.get(name) ?? []) {
+      let into = kitMaterial[material];
+      if (material === "persiana") { // cor das persianas vinda do estilo da fachada
+        if (!shutters.has(tint)) shutters.set(tint, std({ color: tint ?? "#6d7f62", roughness: 0.7 }));
+        into = shutters.get(tint);
+      }
+      batch.add(into, geometry.clone().rotateY(angle), x, y, z);
+    }
+  };
+  const pilot = path.at(PILOT.s);
+  const inPilot = (p) => kit && Math.abs((p[0] - pilot.p[0]) * pilot.dir[0] + (p[1] - pilot.p[1]) * pilot.dir[1]) <= PILOT.half
+    && (p[0] - pilot.p[0]) * pilot.left[0] + (p[1] - pilot.p[1]) * pilot.left[1] > 0;
 
   const near = (ring) => ring.some((p) => path.distance(p) < REACH);
   const edges = [];
@@ -380,7 +494,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     house(() => batch, m, ring, f.properties.id, f.properties.hand ? 3 : undefined, [], (lot) => {
       const mid = [(lot.a[0] + lot.b[0]) / 2, (lot.a[1] + lot.b[1]) / 2];
       if (path.distance(mid) < 17 && path.distance(plus(mid, lot.inward, -2)) < path.distance(mid))
-        { relief(batch, m, trim, signs, shops, lot); return true; }
+        { lot.kit = inPilot(mid) ? pilotM : null; relief(batch, lot.kit ?? m, trim, signs, shops, lot, lot.kit ? place : null, lot.kit && { glassFront, streaks }); return true; }
     });
   }
   for (const { geometry, mark } of landmarks) {
@@ -483,8 +597,16 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
       const [A, B] = [street(s), street(s + STEP)], [wa, wb] = [wallAt(s, sign), wallAt(s + STEP, sign)];
       const at = (S, w, z) => [...plus(S.p, S.left, sign * w), z];
       // a calçada acaba 1,4 m antes do contorno: meio-fio de granito com a face virada para a rua
-      quad3(graniteSide, at(A, wa - 1.4, 0), at(B, wb - 1.4, 0), at(B, wb - 1.4, 0.16), at(A, wa - 1.4, 0.16));
-      quad3(granite, at(A, wa - 1.4, 0.162), at(B, wb - 1.4, 0.162), at(B, wb - 1.18, 0.162), at(A, wa - 1.18, 0.162));
+      if (place && sign === 1 && Math.abs(s + STEP / 2 - PILOT.s) <= PILOT.half) { // trecho-piloto: guias e bocas de lobo do kit
+        for (const d of [1, 3]) {
+          const S = street(s + d), [x, y] = plus(S.p, S.left, wallAt(s + d, sign) - 1.4), angle = Math.atan2(S.dir[1], S.dir[0]);
+          place("guia", x, y, angle, 0);
+          if (s % 24 === 0 && d === 1) place("bueiro", x, y, angle, 0);
+        }
+      } else {
+        quad3(graniteSide, at(A, wa - 1.4, 0), at(B, wb - 1.4, 0), at(B, wb - 1.4, 0.16), at(A, wa - 1.4, 0.16));
+        quad3(granite, at(A, wa - 1.4, 0.162), at(B, wb - 1.4, 0.162), at(B, wb - 1.18, 0.162), at(A, wa - 1.18, 0.162));
+      }
       quad3(shade, at(A, wa + 0.5, 0.17), at(B, wb + 0.5, 0.17), at(B, wb - 0.8, 0.17), at(A, wa - 0.8, 0.17)); // pé da fachada
       quad3(shade, at(A, wa - 1.4, 0.05), at(B, wb - 1.4, 0.05), at(B, wb - 2.0, 0.05), at(A, wa - 2.0, 0.05)); // sarjeta
     }
@@ -510,6 +632,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   // postes com lampião, alternando as calçadas, e o fio dos bondes
   for (let s = 12, k = 0; s < path.total; s += 26, k++) {
     const { p, left, half } = street(s), [x, y] = plus(p, left, (k % 2 ? 1 : -1) * (half - 0.45));
+    if (place && Math.abs(s - PILOT.s) <= PILOT.half) { place("poste", x, y, 0, 0); continue; } // trecho-piloto: poste do kit
     batch.add(m.black, new THREE.CylinderGeometry(0.06, 0.11, 4.6, 8), x, y, 2.3);
     batch.add(m.black, new THREE.CylinderGeometry(0.2, 0.2, 0.08, 8), x, y, 4.62);
     batch.add(m.tramGlass, new THREE.SphereGeometry(0.2, 10, 8), x, y, 4.85);
@@ -783,7 +906,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
   ].map((one, k) => Object.assign(one, { dir: k % 2 ? -1 : 1, s: 70 + ((k * 0.37) % 1) * (path.total - 140), now: 0, off: 0 }));
 
   // pedestres: uma malha instanciada por parte do corpo, sempre nas calçadas
-  const PEOPLE = 70;
+  const PEOPLE = 70 + (kit ? 14 : 0); // com o kit, 14 pessoas paradas em rodinhas na calçada do trecho-piloto
   const crowd = (name, material) => {
     const mesh = new THREE.InstancedMesh(body[name], material, PEOPLE);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -810,6 +933,11 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
     parts.cloche.setColorAt(i, hat);
     parts.case.setColorAt(i, pick(["#4a2e1a", "#1f1b19"], 19));
     const way = (n >>> 21) % 2 ? 1 : -1;
+    if (i >= 70) { // rodinha: grupos de 2 a 3 (índices vizinhos), junto à fachada, virados para a vitrine
+      const group = Math.floor((i - 70) / 2);
+      return { s: PILOT.s - PILOT.half + 4 + group * 6.5 + ((i % 2) ? 0.7 : 0), side: 1, woman: false, carries: (n >>> 9) % 3 === 0, stay: true,
+        inset: 0.5 + ((n >>> 5) % 5) / 10, size: 0.95 + ((n >>> 18) % 12) / 100, speed: 0, phase: 3 + ((i % 2) ? 0.9 : -0.9) };
+    }
     return { s: ((n >>> 3) % 1000) / 1000 * path.total, side: (n >>> 13) % 2 ? 1 : -1, woman, carries: (n >>> 9) % 4 === 0,
       // quem anda num sentido fica junto à parede, no outro junto ao meio-fio: ninguém atravessa ninguém
       inset: standing ? 0.28 : way > 0 ? 0.55 : 1.15, size: (woman ? 0.9 : 0.95) + ((n >>> 18) % 12) / 100,
@@ -921,7 +1049,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }) {
       if (one.s < 1 || one.s > path.total - 1) { one.speed *= -1; one.s = clamp(one.s, 1, path.total - 1); one.inset = one.speed > 0 ? 0.55 : 1.15; }
       let off = one.side * (wallAt(one.s, one.side) - one.inset), at = one.s; // a calçada vai de 1,4 m antes do contorno até a fachada
       const near = Math.hypot(one.s - walker.s, off - walker.off); // ninguém cola na câmera
-      if (!one.speed && near < 3.5) { one.speed = 0.9 * (one.s >= walker.s ? 1 : -1); one.inset = one.speed > 0 ? 0.55 : 1.15; } // quem estava parado perto da câmera segue seu caminho
+      if (!one.speed && !one.stay && near < 3.5) { one.speed = 0.9 * (one.s >= walker.s ? 1 : -1); one.inset = one.speed > 0 ? 0.55 : 1.15; } // quem estava parado perto da câmera segue seu caminho
       if (near < 2.6) { // afasta em linha reta (nunca para dentro da parede, que ficaria atrás do vidro)
         const k = (2.6 - near) / Math.max(near, 0.01);
         at += (one.s - walker.s || one.speed || 1) * k;
@@ -1229,7 +1357,7 @@ export function startWalk(city, walk, onExit) {
   Object.assign(root, { walk, state }); // para os testes
   const held = new Set(), listeners = new AbortController(), on = { signal: listeners.signal };
   const audio = sound();
-  let muted = false, last = performance.now(), walked = 0, ring = 3, slide = 1, stuckAt = 0;
+  let muted = false, last = performance.now(), walked = 0, ring = 3, slide = 1, stuckAt = 0, blocked = 0;
 
   const KEYS = { w: "forward", arrowup: "forward", s: "back", arrowdown: "back", a: "left", d: "right", arrowleft: "turn-left", arrowright: "turn-right" };
   addEventListener("keydown", (e) => {
@@ -1293,12 +1421,15 @@ export function startWalk(city, walk, onExit) {
       // poste ou quina bem à frente (só tecla "frente"): contorna pelo lado com mais espaço, sem ficar preso
       if (s !== before && state.s === before) {
         stuckAt = now;
-        const room = SPEED * dt, lo = -(walk.wallAt(before, -1) - 1.1), hi = walk.wallAt(before, 1) - 1.1;
+        blocked++;
+        const room = SPEED * dt * (blocked > 30 ? 3 : 1), lo = -(walk.wallAt(before, -1) - 1.1), hi = walk.wallAt(before, 1) - 1.1;
         for (const sign of [slide, -slide]) {
           const o2 = clamp(state.off + sign * room, lo, hi);
-          if (o2 !== state.off && free(before, o2)) { state.off = o2; slide = sign; break; }
+          // preso há ~0,5 s num mínimo local (quina junto a uma esquina): vale ir para o meio da rua mesmo apertado, até 0,7 m
+          const squeeze = blocked > 30 && sign === (state.off > 0 ? -1 : 1) && walk.clearance(before, o2) >= hold && walk.obstacle(before, o2) >= 0.7;
+          if (o2 !== state.off && (free(before, o2) || squeeze)) { state.off = o2; slide = sign; break; }
         }
-      } else if (now - stuckAt > 800) slide = state.off > 0 ? -1 : 1; // livre há um tempo: o próximo desvio vai para o lado do meio da rua
+      } else if (now - stuckAt > 800) { blocked = 0; slide = state.off > 0 ? -1 : 1; } // livre há um tempo: o próximo desvio vai para o lado do meio da rua
       walked += Math.abs(state.s - before);
       if (walked > 0.7) { walked = 0; audio.step(); }
       if (!calm) state.bob = Math.sin((now / 1000) * 9) * 0.025;

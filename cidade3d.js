@@ -160,7 +160,7 @@ function glass(g, x, y, w, h, arched) {
   g.fillRect(x + 3, y + h * 0.5, w / 2 - 6, h * 0.45);
 }
 
-const UPPER = [
+export const UPPER = [
   { wall: "#e6d3a8", arched: false, shutter: "#6d7f62", balcony: true },
   { wall: "#d3a25c", arched: true, shutter: null, balcony: false },
   { wall: "#cf9a85", arched: false, shutter: "#7a4b36", balcony: false },
@@ -571,7 +571,9 @@ export function life(batch, m, streets, rails, eyes) {
 }
 
 // um lote: fachada para a rua, fundos, empenas, telhado próprio e detalhes
-function lot(batch, m, { a, b, inward, depth, bays, floors, seed }, awning = true) {
+// kit: a fachada vem do kit de modelos (caminhar.js) e o térreo, a sacada e o toldo ficam por conta dele
+function lot(batch, m, { a, b, inward, depth, bays, floors, seed, kit }, awning = true) {
+  if (kit?.upper) m = kit; // o trecho-piloto traz seus materiais, com relevo
   const out = [-inward[0], -inward[1]];
   const [a2, b2] = [move(a, inward, depth), move(b, inward, depth)];
   const top = heightOf(floors);
@@ -580,7 +582,7 @@ function lot(batch, m, { a, b, inward, depth, bays, floors, seed }, awning = tru
   const shop = (seed >>> 8) % m.shop.length;
   const parapet = 0.5 + ((seed >>> 4) % 4) * 0.3;
 
-  batch.wall(m.shop[shop], a, b, 0, GROUND, bays, 1);
+  if (!kit) batch.wall(m.shop[shop], a, b, 0, GROUND, bays, 1);
   batch.wall(m.upper[style], a, b, GROUND, top, bays, floors - 1);
   batch.wall(m.cornice, a, b, top, top + parapet, length / 2, 1);
   ledge(batch, m.cornice, a, b, out, GROUND + 0.1, 0.25, 0.3);
@@ -590,7 +592,7 @@ function lot(batch, m, { a, b, inward, depth, bays, floors, seed }, awning = tru
   batch.wall(m.upper[style], a, a2, 0, top, sideBays, floors); // laterais com janelas: nas esquinas ficam à vista
   batch.wall(m.upper[style], b2, b, 0, top, sideBays, floors);
 
-  if (UPPER[style].balcony)
+  if (UPPER[style].balcony && !kit)
     for (let k = 1; k < floors; k++) {
       const z = GROUND + (k - 1) * FLOOR + 0.25;
       ledge(batch, m.cornice, a, b, out, z, 0.7, 0.15);

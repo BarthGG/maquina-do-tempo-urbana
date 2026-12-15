@@ -1,0 +1,89 @@
+{
+  "descricao": "Registro de origem e certeza dos modelos 3D do modo caminhar. Peça genérica é 'Típico'; marco modelado a partir de foto é 'Inferido' nas partes que a foto não mostra.",
+  "kit": {
+    "arquivo": "modelos/kit-1930.glb",
+    "gerador": "blender/build_kit.py (Blender 4.5 LTS, sem interface)",
+    "autor": "gerado por script neste projeto; sem ativos de terceiros",
+    "licenca": "mesma do projeto; nenhuma textura ou modelo externo",
+    "pecas": [
+      {
+        "nome": "janela_reta",
+        "selo": "Típico",
+        "nota": "vão de 1,2 x 2,2 m com batentes, caixilho, vidro, verga e peitoril; proporções gerais, não de um prédio específico"
+      },
+      {
+        "nome": "janela_arco",
+        "selo": "Típico",
+        "nota": "mesma abertura com verga em arco e fecho"
+      },
+      {
+        "nome": "persianas",
+        "selo": "Típico",
+        "nota": "par de folhas venezianas abertas; a cor vem do estilo da fachada"
+      },
+      {
+        "nome": "sacada",
+        "selo": "Típico",
+        "nota": "laje de pedra com balaústres e corrimão de ferro, um vão de 3,5 m"
+      },
+      {
+        "nome": "vitrine_moldura",
+        "selo": "Típico",
+        "nota": "caixilho de madeira e latão; a vitrine fica recuada 0,5 m, com fundo desenhado no app"
+      },
+      {
+        "nome": "pilastra",
+        "selo": "Típico",
+        "nota": "base, fuste canelado e capitel, 4,3 m"
+      },
+      {
+        "nome": "poste",
+        "selo": "Típico",
+        "nota": "poste de ferro com lampião a gás; a posição e o espaçamento são ilustração"
+      },
+      {
+        "nome": "guia",
+        "selo": "Típico",
+        "nota": "meio-fio de granito com chanfro, 2 m"
+      },
+      {
+        "nome": "bueiro",
+        "selo": "Típico",
+        "nota": "boca de lobo de ferro; a posição é ilustração"
+      },
+      {
+        "nome": "vitrine_chapeus",
+        "selo": "Típico",
+        "nota": "chapéus de feltro de copa baixa em prateleiras; mercadoria genérica; o que cada loja vende é ilustração"
+      },
+      {
+        "nome": "vitrine_tecidos",
+        "selo": "Típico",
+        "nota": "rolos de tecido e peças dobradas; o que cada loja vende é ilustração"
+      },
+      {
+        "nome": "vitrine_frascos",
+        "selo": "Típico",
+        "nota": "frascos de vidro verde de farmácia; o que cada loja vende é ilustração"
+      },
+      {
+        "nome": "vitrine_livros",
+        "selo": "Típico",
+        "nota": "lombadas de livros; o que cada loja vende é ilustração"
+      },
+      {
+        "nome": "vitrine_caixas",
+        "selo": "Típico",
+        "nota": "caixas e pacotes genéricos (café, calçados, charutaria, relojoaria); o que cada loja vende é ilustração"
+      }
+    ],
+    "relevo": {
+      "selo": "Típico",
+      "nota": "relevo do reboco e escorridos de sujeira sob as janelas são gerados no app (mapa de normais por ruído), só no trecho-piloto"
+    }
+  },
+  "pessoas_do_trecho": {
+    "selo": "Típico",
+    "nota": "14 pessoas paradas em rodinhas na calçada do trecho-piloto; a presença e as posições são ilustração"
+  }
+}

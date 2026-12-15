@@ -44,6 +44,10 @@ await run(face(150, 1, 1.9), 1500);                                          // 
 await shot("2-vitrine"); rows.push(await measure("2-vitrine"));
 await run(face(100, -1, 5, 0.08), 1500);                                     // 3. fachadas de frente
 await shot("3-fachadas"); rows.push(await measure("3-fachadas"));
+await run(face(150, 1, 5, 0.08), 1500);                                      // 5. trecho-piloto (Fase 2), de frente
+await shot("5-piloto-frente"); rows.push(await measure("5-piloto-frente"));
+await run(q(`const k=W.street(118);S.s=118;S.off=W.wallAt(118,1)-2.6;S.heading=Math.atan2(k.dir[0],k.dir[1]);S.pitch=0.04`), 1500); // 6. trecho-piloto, olhando ao longo da rua
+await shot("6-piloto-obliqua"); rows.push(await measure("6-piloto-obliqua"));
 await run(click("#walk-exit, #walk .exit, #walk-leave"), 1500);              // 4. "Ver deste ponto" no Anhangabaú
 await run(`(async()=>{const w=()=>new Promise(r=>setTimeout(r,500));document.getElementById('card-close')?.click();await w();[...document.querySelectorAll('#places button')].find(b=>b.textContent.includes('Anhanga'))?.click();await w();document.querySelector('#card .action')?.click();await w();await w();const s=document.querySelector('#card input[type=range]');if(s){s.value=40;s.dispatchEvent(new Event('input'))}})()`, 4500);
 await shot("4-anhangabau"); rows.push(await measure("4-anhangabau"));

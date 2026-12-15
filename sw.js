@@ -1,6 +1,6 @@
 // Cache para instalar e abrir sem internet. Arquivos do site: rede primeiro, para nunca servir versão velha.
 // Os ladrilhos do OpenStreetMap não passam por aqui (a política de uso deles não permite guardá-los para offline).
-const CACHE = "odyssey-v23";
+const CACHE = "odyssey-v25";
 const LIB = "https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl";
 const THREE = "vendor/three/three.module.js", THREE_CORE = "vendor/three/three.core.js";
 const FOTOS = ["sao-bento", "rua-xv", "libero", "anhangabau", "prates", "martinelli", "sampaio", "teatro", "se-1915", "se-1932"];
@@ -11,7 +11,8 @@ const CORE = [
   "cidade3d.js", "caminhar.js", "lugares.js", "data/areas-1930.geojson", "data/lugares-1930.json", "data/pauliceia-1930.geojson",
   ...FOTOS.map((n) => `img/1930/${n}.jpg`),
   ...["postprocessing/EffectComposer", "postprocessing/RenderPass", "postprocessing/Pass", "postprocessing/ShaderPass", "postprocessing/MaskPass", "postprocessing/GTAOPass",
-    "postprocessing/OutputPass", "shaders/CopyShader", "shaders/GTAOShader", "shaders/PoissonDenoiseShader", "shaders/OutputShader", "math/SimplexNoise"].map((n) => `vendor/three/addons/${n}.js`),
+    "postprocessing/OutputPass", "loaders/GLTFLoader", "utils/BufferGeometryUtils", "utils/SkeletonUtils", "shaders/CopyShader", "shaders/GTAOShader", "shaders/PoissonDenoiseShader", "shaders/OutputShader", "math/SimplexNoise"].map((n) => `vendor/three/addons/${n}.js`),
+  "modelos/kit-1930.glb",
   LIB + ".js", LIB + ".css", THREE, THREE_CORE,
 ];
 
