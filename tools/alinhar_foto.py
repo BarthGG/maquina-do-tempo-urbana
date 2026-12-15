@@ -49,6 +49,7 @@ PHOTOS = {
 WEDGES = {"libero": (190, 433, 6, 85), "martinelli": (0, 481, 0, 150), "teatro": (0, 960, 0, 150)}
 # só a câmera é aproveitada: a praça da foto não existe no modelo, então não há o que sobrepor
 NO_OVERLAY = {"sao-bento"}
+NO_VIEW = {"martinelli"}  # foto posterior a 1930: entra no ajuste, mas o app não a sobrepõe
 # fotos de rua: o ponto de fuga dá a direção; a câmera fica no eixo, na altura indicada
 STREETS = {
     "rua-xv": {"size": (709, 539), "focal": 650, "vanish": (292, 372), "eye": (-46.63433, -23.54575), "height": 1.7, "bearing": 175},
@@ -212,7 +213,7 @@ def main():
     path = DATA / "lugares-1930.json"
     places = json.loads(path.read_text(encoding="utf-8"))
     for place in places:
-        if place["id"] in views:
+        if place["id"] in views and place["id"] not in NO_VIEW:
             place["view"] = views[place["id"]]
     path.write_text("[\n" + ",\n".join(" " + json.dumps(p, ensure_ascii=False, separators=(",", ":")) for p in places) + "\n]\n",
                     encoding="utf-8")

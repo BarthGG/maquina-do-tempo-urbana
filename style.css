@@ -37,6 +37,7 @@ dl { margin:8px 0; }
 @starting-style { #card { opacity:0; transform:translateY(8px) scale(.97); } }
 #card { max-height:calc(100% - 170px); overflow:auto; }
 #card-figure { margin:0; }
+#card-fold { display:none; }
 #card-figure img { max-height:46vh; object-fit:contain; }
 #places { display:flex; gap:8px; overflow-x:auto; padding:4px 2px 8px; scroll-snap-type:x proximity; }
 #places button { flex:0 0 96px; scroll-snap-align:start; border:0; background:none; padding:0; text-align:left; font-size:12px; line-height:1.25; }
@@ -61,7 +62,21 @@ button.pin { transition:none; } /* o MapLibre posiciona o marcador com transform
 .tag { position:absolute; bottom:132px; padding:3px 10px; border-radius:99px; background:var(--paper); font-size:12px; font-weight:600; }
 .tag.left { left:12px; }
 .tag.right { right:12px; }
-#matte { position:absolute; pointer-events:none; box-shadow:0 0 0 200vmax rgba(234,221,193,.9); }
+#matte { position:absolute; pointer-events:none; box-shadow:0 0 0 200vmax #221b12; outline:1px solid rgb(255 255 255 / .3); }
+#walk-start { width:100%; margin-bottom:8px; }
+body.walking #panel, body.walking #timeline, body.walking #card, body.walking .maplibregl-control-container { display:none; }
+#walk { position:absolute; inset:0; z-index:5; user-select:none; -webkit-user-select:none; }
+#walk[hidden] { display:none; }
+#walk-look { position:absolute; inset:0; touch-action:none; cursor:grab; }
+#walk header { position:absolute; top:10px; left:10px; max-width:320px; padding:10px 14px; border-radius:14px; font-size:12px; }
+#walk header strong { display:block; font:600 18px/1.2 var(--serif); }
+.walk-top { position:absolute; top:10px; right:10px; display:flex; gap:8px; }
+#walk button { position:static; }
+.walk-top button { min-height:40px; border-radius:99px; padding:6px 16px; }
+.walk-move { position:absolute; right:14px; bottom:44px; display:flex; flex-direction:column; gap:8px; }
+.walk-move button { width:64px; height:64px; border-radius:50%; font-size:22px; touch-action:none; }
+.walk-credit { position:absolute; left:0; right:0; bottom:0; margin:0; padding:3px 8px; font-size:10px; background:rgb(255 255 255 / .75); }
+@media (max-width:700px) { #walk header { top:58px; right:10px; max-width:none; } }
 #ghost { position:absolute; max-width:none; pointer-events:none; }
 .fade { margin-top:8px; flex-direction:column; align-items:stretch; }
 .fade input { width:100%; }
@@ -89,7 +104,7 @@ h1.long { font-size:28px; line-height:1.1; }
 
 /* celular: cartão no topo, linha do tempo embaixo; o crédito do mapa fica acima dela (exigência ODbL) */
 @media (max-width:700px) {
-  #panel { top:8px; left:8px; right:8px; width:auto; max-height:46%; padding:12px 14px; }
+  #panel { top:8px; left:8px; right:8px; width:auto; max-height:36%; padding:12px 14px; }
   h1 { font-size:32px; }
   h1.long { font-size:22px; }
   #timeline { gap:1px; padding:4px; }
@@ -107,6 +122,14 @@ h1.long { font-size:28px; line-height:1.1; }
   .pin { width:38px; height:38px; }
   body.looking #card { left:auto; right:8px; top:8px; width:170px; padding:10px; }
   body.looking #card h2 { font-size:14px; }
+  body.looking #card:not(.open) #card-figure { display:none; }
+  body.looking #card-fold { display:block; width:100%; min-height:36px; margin-bottom:4px; border:1px solid var(--line); border-radius:99px; background:none; font-size:12px; }
+}
+#panel-more { display:none; }
+@media (max-width:700px) {
+  #panel-more { display:block; width:100%; min-height:36px; margin-top:6px; border:1px solid var(--line); border-radius:99px; background:none; color:inherit; font-size:12px; }
+  #panel.compact .kicker, #panel.compact .era, #panel.compact #summary, #panel.compact #places,
+  #panel.compact #compare, #panel.compact details, #panel.compact #photo { display:none; }
 }
 @media (prefers-reduced-motion:reduce) {
   * { transition:none !important; }

@@ -60,7 +60,7 @@ function streetPoints(streets) {
 
 export async function createPlaces(map, openCard) {
   const [places, points, streets] = await Promise.all(
-    ["data/lugares-1930.json?v=11", "data/pauliceia-1930.geojson?v=1", "data/pauliceia-ruas-1930.geojson?v=2"]
+    ["data/lugares-1930.json?v=12", "data/pauliceia-1930.geojson?v=1", "data/pauliceia-ruas-1930.geojson?v=2"]
       .map(async (url) => (await fetch(url)).json()));
 
   map.addSource("pauliceia-1930", { type: "geojson", data: points,

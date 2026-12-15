@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#8a4b1f">
 <link rel="icon" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <div id="map" aria-label="Mapa do Triângulo Histórico de São Paulo"></div>
@@ -19,6 +19,22 @@
   <i id="curtain-line"></i>
   <span class="tag left">1930</span><span class="tag right">Hoje · © OpenStreetMap (ODbL)</span>
   <input type="range" id="curtain" min="0" max="100" value="50" aria-label="Cortina: 1930 à esquerda, hoje à direita">
+</div>
+<div id="walk" hidden role="application" aria-label="Caminhando na Rua 15 de Novembro, 1930">
+  <div id="walk-look"></div>
+  <header class="glass">
+    <strong>Rua 15 de Novembro, 1930</strong>
+    <span><i class="seal Típico">Típico</i> Fachadas, pessoas, bondes, céu, letreiros e sons são ilustração.</span>
+  </header>
+  <div class="walk-top">
+    <button type="button" id="walk-sound" class="glass">Desligar som</button>
+    <button type="button" id="walk-exit" class="action">Sair</button>
+  </div>
+  <div class="walk-move">
+    <button type="button" class="glass" data-move="forward" aria-label="Andar para a frente">▲</button>
+    <button type="button" class="glass" data-move="back" aria-label="Andar para trás">▼</button>
+  </div>
+  <p class="walk-credit">Quadras: Mapa SARA Brasil 1930, GeoSampa (CC BY-SA 4.0) · Rua: Pauliceia 2.0 (CC BY-SA 4.0) · Marcos: © OpenStreetMap (ODbL)</p>
 </div>
 <div id="matte" hidden></div>
   <img id="ghost" hidden alt="">
@@ -33,6 +49,8 @@
   </div>
   <figure id="photo" hidden></figure>
   <section id="extra-1930" hidden aria-label="Lugares de 1930">
+    <button type="button" id="walk-start" class="action">Caminhar na Rua 15</button>
+    <button type="button" id="panel-more" class="action" aria-controls="panel">Mais</button>
     <div id="places"></div>
     <button type="button" id="compare" class="action" aria-pressed="false">Comparar com hoje</button>
     <details>
@@ -55,6 +73,7 @@
   <button id="card-close" type="button" aria-label="Fechar ficha">×</button>
   <h2 id="card-title"></h2>
   <figure id="card-figure"></figure>
+  <button id="card-fold" type="button" aria-expanded="false" aria-controls="card-figure">Mostrar a foto</button>
   <dl id="card-body"></dl>
 </aside>
 
@@ -70,7 +89,7 @@
   <button type="button" id="view" aria-label="Ver mapa em 2D"><b>2D</b><span>Vista</span></button>
 </nav>
 
-<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-<script src="app.js?v=26"></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="app.js?v=48"></script>
 </body>
 </html>
