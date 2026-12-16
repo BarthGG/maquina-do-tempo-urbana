@@ -10,6 +10,7 @@ import { std, Batch, materials, house, block, features, towers, ledge, paint, pl
 
 // trecho-piloto: ~50 m da Rua 15, calçada e fachadas do lado esquerdo, refeitos com o kit do Blender
 const PILOT = { s: 150, half: 25 };
+const CULL = 100, RANGE = 80; // além disso (em metros ao longo da rua) bondes e veículos somem, e a gente nem entra na malha instanciada
 const GROUND = 4.2; // pé-direito do térreo (o mesmo de cidade3d.js)
 
 /** Carrega modelos/kit-1930.glb (blender/build_kit.py) e agrupa as peças: nome -> [{ material, geometry }]. Sem o arquivo, devolve null e vale o desenho procedural. */
@@ -17,7 +18,7 @@ export async function loadKit() {
   if (new URLSearchParams(location.search).has("sem-kit")) return null;
   try {
     const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-    const gltf = await new GLTFLoader().loadAsync("./modelos/kit-1930.glb?v=2");
+    const gltf = await new GLTFLoader().loadAsync("./modelos/kit-1930.glb?v=3");
     const kit = new Map();
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return;
@@ -292,6 +293,7 @@ function figureParts() {
     hair: new THREE.SphereGeometry(0.113, 14, 10).scale(0.95, 0.92, 1.1).translate(-0.02, 0, 1.668),
     shirt: fuse(box(0.01, 0.07, 0.14, 0.146, 0, 1.395), box(0.06, 0.1, 0.035, 0.06, 0, 1.51)),
     tie: box(0.01, 0.022, 0.16, 0.154, 0, 1.385),
+    boater: lathe([[0, 1.73], [0.18, 1.73], [0.18, 1.742], [0.1, 1.745], [0.098, 1.835], [0, 1.835]], 1), // palheta: copa baixa de topo chato, aba reta
     hat: fuse(lathe([[0, 1.73], [0.175, 1.73], [0.178, 1.742], [0.107, 1.748], [0.092, 1.845], [0.06, 1.868], [0, 1.862]], 1)),
     band: new THREE.CylinderGeometry(0.106, 0.109, 0.028, 14, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1.762),
     cloche: lathe([[0.15, 1.655], [0.128, 1.7], [0.118, 1.78], [0.075, 1.835], [0, 1.85]], 1),
@@ -703,6 +705,8 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
   };
 
   const body = figureParts();
+  const palheta = kit?.get("palheta")?.[0]; // chapéu de palha modelado no Blender (mesmas coordenadas da figura)
+  if (palheta) body.boater = palheta.geometry.clone().rotateX(Math.PI / 2);
   const lambert = (color, options) => std({ color, ...options });
   const skin = lambert("#c2946f"), dark = lambert("#1f1b19"), white = lambert("#ece6d6");
   const cloth = COATS.map(lambert);
@@ -909,7 +913,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
   const PEOPLE = 70 + (kit ? 14 : 0); // com o kit, 14 pessoas paradas em rodinhas na calçada do trecho-piloto
   const crowd = (name, material) => {
     const mesh = new THREE.InstancedMesh(body[name], material, PEOPLE);
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     scene.add(mesh);
     return mesh;
@@ -918,31 +922,34 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
   const parts = {
     leg: [crowd("leg", tint), crowd("leg", tint)], arm: [crowd("arm", tint), crowd("arm", tint)], hand: [crowd("hand", skin), crowd("hand", skin)],
     coat: crowd("coat", tint), skirt: crowd("skirt", tint), head: crowd("head", skin), face: crowd("face", dark), hair: crowd("hair", tint),
-    shirt: crowd("shirt", white), tie: crowd("tie", tint), hat: crowd("hat", tint), band: crowd("band", dark), cloche: crowd("cloche", tint), case: crowd("case", tint),
+    shirt: crowd("shirt", white), tie: crowd("tie", tint), hat: crowd("hat", tint), boater: crowd("boater", tint), band: crowd("band", dark), cloche: crowd("cloche", tint), case: crowd("case", tint),
   };
   const people = Array.from({ length: PEOPLE }, (_, i) => {
     const n = hash(`gente:${i}`), pick = (list, shift) => new THREE.Color(list[(n >>> shift) % list.length]);
     const woman = (n >>> 8) % 4 === 0, standing = (n >>> 22) % 5 === 0;
     const coat = pick(woman ? ["#5a3b33", "#35404a", "#6e5a63", "#d9d1bd", "#3d4a3c"] : COATS, 0);
     const hat = pick(["#1f1c1a", "#2e2925", "#d8caa4", "#4a3b2c"], 5);
-    for (const mesh of [...parts.arm, parts.coat, parts.skirt]) mesh.setColorAt(i, coat);
-    for (const mesh of parts.leg) mesh.setColorAt(i, pick(woman ? ["#8a6a55", "#4a3b30"] : ["#262321", "#3b332d", "#565049"], 12));
-    parts.hair.setColorAt(i, pick(["#1d1612", "#3b2a1c", "#5a3d22", "#777069"], 15));
-    parts.tie.setColorAt(i, pick(["#1d1a18", "#5a2420", "#23344a"], 17));
-    parts.hat.setColorAt(i, hat);
-    parts.cloche.setColorAt(i, hat);
-    parts.case.setColorAt(i, pick(["#4a2e1a", "#1f1b19"], 19));
+    const dyed = []; // cor de cada parte: a vaga na malha muda conforme quem está perto, então a cor é reposta a cada quadro
+    for (const mesh of [...parts.arm, parts.coat, parts.skirt]) dyed.push([mesh, coat]);
+    for (const mesh of parts.leg) dyed.push([mesh, pick(woman ? ["#8a6a55", "#4a3b30"] : ["#262321", "#3b332d", "#565049"], 12)]);
+    dyed.push([parts.hair, pick(["#1d1612", "#3b2a1c", "#5a3d22", "#777069"], 15)], [parts.tie, pick(["#1d1a18", "#5a2420", "#23344a"], 17)],
+      [parts.hat, hat], [parts.cloche, hat], [parts.boater, pick(["#d8c9a0", "#e3d6b0", "#cdbd90"], 2)], [parts.case, pick(["#4a2e1a", "#1f1b19"], 19)]);
+    const girth = [0.9, 0.96, 1, 1.07, 1.15][(n >>> 10) % 5], hatKind = (n >>> 26) % 4 === 2 ? "boater" : "hat"; // palheta aparece na foto da Rua 15
     const way = (n >>> 21) % 2 ? 1 : -1;
     if (i >= 70) { // rodinha: grupos de 2 a 3 (índices vizinhos), junto à fachada, virados para a vitrine
       const group = Math.floor((i - 70) / 2);
-      return { s: PILOT.s - PILOT.half + 4 + group * 6.5 + ((i % 2) ? 0.7 : 0), side: 1, woman: false, carries: (n >>> 9) % 3 === 0, stay: true,
+      return { s: PILOT.s - PILOT.half + 4 + group * 6.5 + ((i % 2) ? 0.7 : 0), side: 1, woman: false, carries: (n >>> 9) % 3 === 0, stay: true, dyed, girth, hatKind,
         inset: 0.5 + ((n >>> 5) % 5) / 10, size: 0.95 + ((n >>> 18) % 12) / 100, speed: 0, phase: 3 + ((i % 2) ? 0.9 : -0.9) };
     }
-    return { s: ((n >>> 3) % 1000) / 1000 * path.total, side: (n >>> 13) % 2 ? 1 : -1, woman, carries: (n >>> 9) % 4 === 0,
+    return { dyed, girth, hatKind, s: ((n >>> 3) % 1000) / 1000 * path.total, side: (n >>> 13) % 2 ? 1 : -1, woman, carries: (n >>> 9) % 4 === 0,
       // quem anda num sentido fica junto à parede, no outro junto ao meio-fio: ninguém atravessa ninguém
       inset: standing ? 0.28 : way > 0 ? 0.55 : 1.15, size: (woman ? 0.9 : 0.95) + ((n >>> 18) % 12) / 100,
       speed: standing ? 0 : (0.7 + ((n >>> 24) % 8) / 10) * way, phase: (n % 628) / 100 };
   });
+  // conversas: pares frente a frente (12 ao longo da rua e, com o kit, 7 na calçada do trecho-piloto), como os grupos da foto da Rua 15
+  const talk = (a, b, s0, side, inset) => { for (const [one, mate] of [[a, -1], [b, 1]]) Object.assign(one, { s: s0 + mate * 0.55, side, inset, speed: 0, stay: true, talks: true, mate, woman: false }); };
+  for (let k = 0; k < 12; k++) talk(people[46 + 2 * k], people[47 + 2 * k], 20 + k * 29, k % 2 ? 1 : -1, 0.55);
+  if (kit) for (let g = 0; g < 7; g++) talk(people[70 + 2 * g], people[71 + 2 * g], PILOT.s - PILOT.half + 5.8 + g * 6.5, 1, 0.6 + 0.1 * (g % 3));
 
   const base = new THREE.Matrix4(), joint = new THREE.Matrix4(), turn = new THREE.Matrix4(), hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const limb = (mesh, i, y, z, swing) =>
@@ -1044,7 +1051,8 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
 
   function animate(dt, time, walker) {
     atmosphere(dt, time, walker);
-    for (const [i, one] of people.entries()) {
+    let shown = 0; // só quem está a menos de RANGE m ocupa vaga nas malhas instanciadas (o resto nem é desenhado nem entra na sombra)
+    for (const one of people) {
       one.s += one.speed * dt;
       if (one.s < 1 || one.s > path.total - 1) { one.speed *= -1; one.s = clamp(one.s, 1, path.total - 1); one.inset = one.speed > 0 ? 0.55 : 1.15; }
       let off = one.side * (wallAt(one.s, one.side) - one.inset), at = one.s; // a calçada vai de 1,4 m antes do contorno até a fachada
@@ -1055,24 +1063,40 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
         at += (one.s - walker.s || one.speed || 1) * k;
         off = clamp(off + (off - walker.off || one.side) * k, -(wallAt(at, -1) - 0.4), wallAt(at, 1) - 0.4);
       }
+      if (Math.abs(one.s - walker.s) > RANGE) continue;
+      const i = shown++;
+      for (const [mesh, color] of one.dyed) mesh.setColorAt(i, color);
       const { p, left, dir } = street(at), [x, y] = plus(p, left, off);
-      const heading = one.speed ? Math.atan2(dir[1], dir[0]) + (one.speed < 0 ? Math.PI : 0)
+      const heading = one.talks ? Math.atan2(dir[1], dir[0]) + (one.mate > 0 ? Math.PI : 0) // frente a frente com o par
+        : one.speed ? Math.atan2(dir[1], dir[0]) + (one.speed < 0 ? Math.PI : 0)
         : Math.atan2(left[1] * one.side, left[0] * one.side) + (one.phase - 3) * 0.25; // parado olhando a vitrine
       const swing = one.speed ? Math.sin(time * 4.6 * Math.abs(one.speed) + one.phase) * 0.4 : 0;
       base.makeTranslation(x, y, 0.15 + (one.speed ? Math.abs(swing) * 0.05 : 0)).multiply(turn.makeRotationZ(heading))
-        .multiply(turn.makeScale(one.size, one.size, one.size));
+        .multiply(turn.makeScale(one.size * one.girth, one.size * one.girth, one.size));
+      const chat = one.talks ? Math.sin(time * 0.7 + one.phase * 3) : -1; // quem fala gesticula; os dois viram a cabeça de vez em quando
+      const gesture = chat > 0.15 ? -(0.55 + 0.35 * Math.sin(time * 2.6 + one.phase)) : 0;
       for (const [side, k] of [[1, 0], [-1, 1]]) {
         limb(parts.leg[k], i, side * 0.095, 0.86, side * swing);
-        const arm = -side * swing * 0.7, y0 = side * (one.woman ? 0.19 : 0.245);
+        const arm = side === 1 && gesture ? gesture : -side * swing * 0.7, y0 = side * (one.woman ? 0.19 : 0.245);
         limb(parts.arm[k], i, y0, 1.43, arm);
         limb(parts.hand[k], i, y0, 1.43, arm);
       }
       if (one.carries) limb(parts.case, i, -0.27, 1.43, swing * 0.7); else parts.case.setMatrixAt(i, hidden);
-      for (const key of ["coat", "head", "face", "hair"]) parts[key].setMatrixAt(i, base);
-      for (const key of ["shirt", "tie", "hat", "band"]) parts[key].setMatrixAt(i, one.woman ? hidden : base);
-      for (const key of ["skirt", "cloche"]) parts[key].setMatrixAt(i, one.woman ? base : hidden);
+      parts.coat.setMatrixAt(i, base);
+      const yaw = one.talks ? Math.sin(time * 0.5 + one.phase * 5) * 0.4 : one.speed ? 0 : Math.sin(time * 0.3 + one.phase) * 0.25;
+      joint.copy(base).multiply(turn.makeRotationZ(yaw)); // a cabeça vira sobre o pescoço, com o chapéu
+      for (const key of ["head", "face", "hair"]) parts[key].setMatrixAt(i, joint);
+      for (const key of ["shirt", "tie"]) parts[key].setMatrixAt(i, one.woman ? hidden : base);
+      for (const key of ["hat", "boater"]) parts[key].setMatrixAt(i, one.woman || key !== one.hatKind ? hidden : joint);
+      parts.band.setMatrixAt(i, one.woman ? hidden : joint);
+      parts.skirt.setMatrixAt(i, one.woman ? base : hidden);
+      parts.cloche.setMatrixAt(i, one.woman ? joint : hidden);
     }
-    for (const mesh of Object.values(parts).flat()) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of Object.values(parts).flat()) {
+      mesh.count = shown;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
 
     for (const one of trams) {
       let next = one.s + 2.6 * dt;
@@ -1090,6 +1114,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
       const { p, dir } = street(one.s);
       one.group.position.set(p[0], p[1], 0);
       one.group.rotation.z = Math.atan2(dir[1], dir[0]);
+      one.group.visible = Math.abs(one.s - walker.s) < CULL;
     }
     for (const one of vehicles) {
       const { half } = street(one.s);
@@ -1108,6 +1133,7 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
       const { p, left, dir } = street(one.s), [x, y] = plus(p, left, one.off);
       one.group.position.set(x, y, 0);
       one.group.rotation.z = Math.atan2(dir[1], dir[0]) + (one.dir > 0 ? 0 : Math.PI);
+      one.group.visible = Math.abs(one.s - walker.s) < CULL;
       for (const leg of one.legs) leg.rotation.y = one.now > 0.2 ? Math.sin(leg.userData.phase + time * 6.5) * 0.5 : 0;
     }
   }
@@ -1115,7 +1141,20 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
   const sun = new THREE.DirectionalLight("#ffdca6", 3.0);
   sun.castShadow = true;
   sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 400 });
+  Object.assign(sun.shadow.camera, { near: 1, far: 400 });
+  // níveis de qualidade: alta (desktop), média (celular) e baixa (sem sombra do sol). Troca sozinha se os quadros ficam abaixo de 28 por segundo
+  // por ~3 s, ou à mão com ?qualidade=alta|media|baixa. A oclusão de ambiente só existe no desktop e não muda no meio da cena.
+  const LEVELS = { alta: { shadow: true, reach: 60, crowd: true }, media: { shadow: true, reach: 40, crowd: false }, baixa: { shadow: false, reach: 40, crowd: false } };
+  let quality = new URLSearchParams(location.search).get("qualidade"), slow = 0;
+  const applyQuality = (name) => {
+    quality = LEVELS[name] ? name : small ? "media" : "alta";
+    const level = LEVELS[quality];
+    sun.castShadow = level.shadow;
+    Object.assign(sun.shadow.camera, { left: -level.reach, right: level.reach, top: level.reach, bottom: -level.reach });
+    sun.shadow.camera.updateProjectionMatrix();
+    for (const mesh of Object.values(parts).flat()) mesh.castShadow = level.crowd;
+  };
+  applyQuality(quality);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.06;
   const occlusion = !small && !new URLSearchParams(location.search).has("sem-ao"); // oclusão de ambiente: só em tela grande
@@ -1137,7 +1176,11 @@ export function createWalk({ blocks, landmarks, streets, local, ringOf }, kit = 
     ),
     triangles: Math.round([...batch.parts.values(), ...paving.parts.values()].reduce((t, part) => t + part.p.length / 9, 0)),
     // state: s (metros na rua), off (metros para a esquerda), heading (rumo, rad), pitch (rad)
+    get quality() { return quality; },
+    set quality(name) { applyQuality(name); },
     render(renderer, state, dt, time) {
+      slow = dt > 0.036 ? slow + 1 : 0; // quadros lentos seguidos: desce um nível
+      if (slow > 90 && quality !== "baixa") { slow = 0; applyQuality(quality === "alta" ? "media" : "baixa"); console.info(`qualidade: ${quality}`); }
       animate(dt, time, state);
       const { p, left } = street(state.s);
       const [x, y] = plus(p, left, state.off);
@@ -1347,7 +1390,8 @@ function sound() {
 /** Abre o modo caminhar por cima do mapa; city.walk liga a cena na camada 3D. Devolve a função de sair. */
 export function startWalk(city, walk, onExit) {
   const root = document.getElementById("walk");
-  const [soundButton, exit] = [root.querySelector("#walk-sound"), root.querySelector("#walk-exit")];
+  const [soundButton, exit, qualityButton] = [root.querySelector("#walk-sound"), root.querySelector("#walk-exit"), root.querySelector("#walk-quality")];
+  let shownQuality;
   const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const state = { s: 25, off: 0, heading: 0, pitch: 0.06, bob: 0 };
   const forward = walk.street(state.s).dir;
@@ -1389,6 +1433,8 @@ export function startWalk(city, walk, onExit) {
     audio.mute((muted = !muted));
     soundButton.textContent = muted ? "Ligar som" : "Desligar som";
   }, on);
+  // qualidade à mão: alta, média, baixa (sem sombra do sol); o texto também acompanha a descida automática
+  qualityButton.addEventListener("click", () => { walk.quality = { alta: "media", media: "baixa", baixa: "alta" }[walk.quality]; }, on);
   exit.addEventListener("click", stop, on);
 
   // pombos arrulhando e, de vez em quando, um sino de igreja ao longe
@@ -1454,6 +1500,7 @@ export function startWalk(city, walk, onExit) {
     audio.traffic(kind, closest, lateral);
     if (walk.liftoffs !== flights) { flights = walk.liftoffs; audio.flutter(); }
     walk.render(renderer, state, dt, now / 1000);
+    if (shownQuality !== walk.quality) qualityButton.textContent = `Qualidade: ${(shownQuality = walk.quality) === "media" ? "média" : shownQuality}`;
     map.triggerRepaint();
   });
 

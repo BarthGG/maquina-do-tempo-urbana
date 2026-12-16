@@ -75,6 +75,11 @@
         "nome": "vitrine_caixas",
         "selo": "Típico",
         "nota": "caixas e pacotes genéricos (café, calçados, charutaria, relojoaria); o que cada loja vende é ilustração"
+      },
+      {
+        "nome": "palheta",
+        "selo": "Típico",
+        "nota": "chapéu de palha de copa baixa; aparece na foto da Rua 15 (vários homens de palheta); cor e quem usa são sorteados"
       }
     ],
     "relevo": {
@@ -85,5 +90,13 @@
   "pessoas_do_trecho": {
     "selo": "Típico",
     "nota": "14 pessoas paradas em rodinhas na calçada do trecho-piloto; a presença e as posições são ilustração"
+  },
+  "pessoas": {
+    "selo": "Típico",
+    "nota": "corpos por peças rígidas instanciadas (sem esqueleto), com 5 larguras, chapéu de feltro ou palheta, 19 pares de conversa (12 ao longo da rua, 7 no trecho-piloto com o kit). Tipos de roupa, posições e conversas são ilustração; o que a foto mostra é o hábito de grupos de homens de terno e chapéu na calçada."
+  },
+  "veiculos": {
+    "selo": "Típico",
+    "nota": "bonde fechado, 4 automóveis (Ford A e parentes) e 3 carroças com cavalo, procedurais em caminhar.js, não no kit. O tipo exato do bonde (aberto ou fechado, pintura) e dos carros de 1930 em São Paulo precisa de confirmação."
   }
 }

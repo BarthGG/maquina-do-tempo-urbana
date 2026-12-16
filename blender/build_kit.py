@@ -27,6 +27,7 @@ MATERIAIS = {  # cor, rugosidade, metálico
     "tecido_b": ((0.18, 0.36, 0.29), 0.9, 0.0),
     "frasco": ((0.23, 0.42, 0.33), 0.12, 0.0),
     "papel": ((0.91, 0.87, 0.75), 0.85, 0.0),
+    "palha": ((0.85, 0.79, 0.63), 0.9, 0.0),
 }
 
 
@@ -289,12 +290,24 @@ def vitrine_caixas():
     return p
 
 
+# ---------------------------------------------------------------- pessoas
+def palheta():
+    """Chapéu de palha (palheta) para as pessoas do modo caminhar, nas coordenadas da figura (origem nos pés, copa a 1,73 m).
+    Um só material: a cor vem de cada pessoa; a fita escura é outra peça, desenhada pelo app."""
+    p = Peca("palheta")
+    p.cilindro("palha", 0, 0, 1.73, 1.738, 0.18, 20, 0.18)           # aba reta
+    p.cilindro("palha", 0, 0, 1.738, 1.746, 0.18, 20, 0.172)         # borda da aba, levemente grossa
+    p.cilindro("palha", 0, 0, 1.746, 1.835, 0.1, 20, 0.097)          # copa baixa de topo chato
+    p.cilindro("palha", 0, 0, 1.835, 1.842, 0.092, 20, 0.088)        # quina arredondada do topo
+    return p
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     materiais()
     objetos = []
     for peca in (janela(False), janela(True), persianas(), sacada(), moldura_vitrine(), pilastra(), poste(), guia(), bueiro(),
-                  vitrine_chapeus(), vitrine_tecidos(), vitrine_frascos(), vitrine_livros(), vitrine_caixas()):
+                  vitrine_chapeus(), vitrine_tecidos(), vitrine_frascos(), vitrine_livros(), vitrine_caixas(), palheta()):
         objetos += peca.objetos()
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_yup=True, export_apply=True,

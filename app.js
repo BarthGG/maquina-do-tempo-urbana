@@ -136,7 +136,7 @@ function load1930() {
       apply,
       view: (id, eye) => city.setView(id, eye),
       async walk() { // a cena da rua só é montada na primeira vez
-        const module = await import("./caminhar.js?v=35");
+        const module = await import("./caminhar.js?v=45");
         street ??= module.createWalk(city.context, await module.loadKit()); // o kit entra antes: a colisão é montada junto com a cena
         console.info(`modo caminhar: ${street.triangles} triângulos`);
         places.setVisible(false);
